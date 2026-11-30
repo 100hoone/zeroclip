@@ -99,6 +99,31 @@ const isValidGeminiKey = k => !!k && (k.startsWith("AIza") || k.startsWith("AQ."
 // /api/gemini 응답 파싱: 서버가 타임아웃(30초+ 걸리는 영상 처리 등)되면 JSON이 아닌
 // 에러 페이지가 내려오는데, 그걸 그냥 파싱하면 "Unexpected token..." 같은 원문 JS 에러가
 // 그대로 사용자에게 노출되어 버림. 여기서 미리 감지해서 이해할 수 있는 메시지로 바꿔줌.
+// ─────────────────────────────────────────────
+// YouTube 사용량 절감 헬퍼
+// search.list(호출당 100)를 쓰지 않고 channels/playlistItems/videos(호출당 1)만 사용
+// ─────────────────────────────────────────────
+const resolveChannelId = async (url, apiKey) => {
+  const clean = (url||"").split("?")[0].trim();
+  const id = clean.match(/channel\/(UC[\w-]{22})/)?.[1] || clean.match(/(UC[\w-]{22})/)?.[1];
+  if (id) return id;
+  const handle = clean.match(/@([^/?#\s]+)/)?.[1];
+  if (!handle) return null;
+  const res = await fetch(`https://www.googleapis.com/youtube/v3/channels?part=id&forHandle=${encodeURIComponent("@"+decodeURIComponent(handle))}&key=${apiKey}`);
+  const data = await res.json();
+  if (data.error) throw new Error(data.error.message);
+  return data.items?.[0]?.id || null;
+};
+
+// 채널의 최근 업로드 영상 ID 목록 (업로드 재생목록 = 채널ID의 UC를 UU로 바꾼 것)
+const fetchRecentVideoIds = async (channelId, max, apiKey) => {
+  const uploads = "UU" + channelId.slice(2);
+  const res = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&playlistId=${uploads}&maxResults=${Math.min(max,50)}&key=${apiKey}`);
+  const data = await res.json();
+  if (data.error) throw new Error(data.error.message);
+  return (data.items||[]).map(i=>i.contentDetails?.videoId).filter(Boolean);
+};
+
 const parseGeminiResponse = async (res) => {
   const raw = await res.text();
   try {
@@ -711,22 +736,10 @@ const ChannelFetchModal = ({ apiKey, onAdd, onClose, onRegisterChannel, refChann
   const [preview, setPreview]       = useState([]);
   const [error, setError]           = useState("");
   const [step, setStep]             = useState("input");
+  const [resolvedId, setResolvedId] = useState("");
   const mainCats = Object.keys(TAXONOMY);
 
-  const extractChannelId = async (url) => {
-    const cleanUrl = url.split("?")[0].trim();
-    const idMatch = cleanUrl.match(/channel\/(UC[\w-]+)/);
-    if (idMatch) return idMatch[1];
-    const directId = cleanUrl.match(/(UC[\w-]{22})/);
-    if (directId) return directId[1];
-    const handleMatch = cleanUrl.match(/@([\w.-]+)/);
-    if (handleMatch) {
-      const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=channel&q=${handleMatch[1]}&key=${apiKey}`);
-      const data = await res.json();
-      return data.items?.[0]?.id?.channelId||null;
-    }
-    return null;
-  };
+  const extractChannelId = (url) => resolveChannelId(url, apiKey);
 
   const fetchVideos = async () => {
     if (!channelUrl.trim()) return;
@@ -735,10 +748,12 @@ const ChannelFetchModal = ({ apiKey, onAdd, onClose, onRegisterChannel, refChann
     try {
       const channelId = await extractChannelId(channelUrl);
       if (!channelId) { setError("채널을 찾을 수 없어요."); setLoading(false); return; }
-      const searchRes = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&channelId=${channelId}&type=video&order=date&maxResults=${maxResults}&key=${apiKey}`);
-      const searchData = await searchRes.json();
-      if (searchData.error) { setError(`API 오류: ${searchData.error.message}`); setLoading(false); return; }
-      const videoIds = searchData.items?.map(i=>i.id.videoId).join(",");
+      setResolvedId(channelId);
+      let ids;
+      try { ids = await fetchRecentVideoIds(channelId, maxResults, apiKey); }
+      catch(err) { setError(`API 오류: ${err.message}`); setLoading(false); return; }
+      if (!ids.length) { setError("이 채널에 영상이 없어요."); setLoading(false); return; }
+      const videoIds = ids.join(",");
       const vidRes = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&id=${videoIds}&key=${apiKey}`);
       const vidData = await vidRes.json();
       const totalViews = vidData.items?.reduce((s,v)=>s+parseInt(v.statistics?.viewCount||0),0)||1;
@@ -848,7 +863,7 @@ const ChannelFetchModal = ({ apiKey, onAdd, onClose, onRegisterChannel, refChann
               {onRegisterChannel&&preview.length>0&&(
                 <button onClick={()=>{
                   addSelected();
-                  const extractedId = channelUrl.match(/channel\/(UC[\w-]+)/)?.[1] || channelUrl.match(/(UC[\w-]{22})/)?.[1] || "";
+                  const extractedId = resolvedId || channelUrl.match(/channel\/(UC[\w-]+)/)?.[1] || channelUrl.match(/(UC[\w-]{22})/)?.[1] || "";
                   onRegisterChannel({id: extractedId, name:preview[0].channel, category:selectedCat, url:channelUrl});
                 }}
                   disabled={preview.filter(c=>c._selected).length===0}
@@ -1786,18 +1801,7 @@ const MyChannelTab = ({ refCards, apiKey, geminiKey }) => {
   const mainCats = Object.keys(TAXONOMY);
   const saveChannels = list => { setMyChannels(list); localStorage.setItem("my_channels", JSON.stringify(list)); };
 
-  const extractChannelId = async (url) => {
-    const cleanUrl = url.split("?")[0].trim();
-    const idMatch = cleanUrl.match(/channel\/(UC[\w-]+)/); if (idMatch) return idMatch[1];
-    const directId = cleanUrl.match(/(UC[\w-]{22})/); if (directId) return directId[1];
-    const handleMatch = cleanUrl.match(/@([\w.-]+)/);
-    if (handleMatch) {
-      const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=channel&q=${handleMatch[1]}&key=${apiKey}`);
-      const data = await res.json();
-      return data.items?.[0]?.id?.channelId||null;
-    }
-    return null;
-  };
+  const extractChannelId = (url) => resolveChannelId(url, apiKey);
 
   const addChannel = async () => {
     if (!addUrl.trim()) return;
@@ -1830,10 +1834,10 @@ const MyChannelTab = ({ refCards, apiKey, geminiKey }) => {
     try {
       const results = [];
       for (const ch of targets) {
-        const srRes  = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&channelId=${ch.id}&type=video&order=date&maxResults=50&key=${apiKey}`);
-        const srData = await srRes.json();
-        if (srData.error||!srData.items?.length) continue;
-        const videoIds = srData.items.map(i=>i.id.videoId).filter(Boolean).join(",");
+        let ids = [];
+        try { ids = await fetchRecentVideoIds(ch.id, 50, apiKey); } catch(err) { continue; }
+        if (!ids.length) continue;
+        const videoIds = ids.join(",");
         const vidRes  = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&id=${videoIds}&key=${apiKey}`);
         const vidData = await vidRes.json();
         const videos  = (vidData.items||[]).filter(v=>{ const ts=new Date(v.snippet.publishedAt).getTime(); return ts>=fromTs&&ts<=toTs; });
@@ -3029,29 +3033,21 @@ export default function ZeroClip() {
     if (!apiKey||!apiKey.startsWith("AIza")||refChannels.length===0) return;
     setAutoSyncing(true);
     let newCount = 0;
+    let updatedRefs = [...refChannels];
     try {
       for (const ch of refChannels) {
-        // channelId 확보 - 없으면 URL에서 추출하거나 채널명으로 검색
+        // channelId 확보 - 없으면 URL(채널ID 또는 @핸들)로 한 번만 찾고 저장해둠
         let channelId = ch.id;
         if (!channelId && ch.url) {
-          channelId = ch.url.match(/channel\/(UC[\w-]+)/)?.[1] || ch.url.match(/(UC[\w-]{22})/)?.[1];
-        }
-        if (!channelId && ch.url) {
-          const handleMatch = ch.url.match(/@([\w.-]+)/);
-          if (handleMatch) {
-            const searchRes = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=channel&q=${handleMatch[1]}&key=${apiKey}`);
-            const searchData = await searchRes.json();
-            channelId = searchData.items?.[0]?.id?.channelId;
-            // id 업데이트
-            if (channelId) saveRefChannels(refChannels.map(r=>r.url===ch.url?{...r,id:channelId}:r));
-          }
+          try { channelId = await resolveChannelId(ch.url, apiKey); } catch(err) { channelId = null; }
+          if (channelId) updatedRefs = updatedRefs.map(r=>r.url===ch.url?{...r,id:channelId}:r);
         }
         if (!channelId) continue;
 
-        const srRes  = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&channelId=${channelId}&type=video&order=date&maxResults=10&key=${apiKey}`);
-        const srData = await srRes.json();
-        if (srData.error||!srData.items?.length) continue;
-        const videoIds = srData.items.map(i=>i.id.videoId).filter(Boolean).join(",");
+        let ids = [];
+        try { ids = await fetchRecentVideoIds(channelId, 10, apiKey); } catch(err) { continue; }
+        if (!ids.length) continue;
+        const videoIds = ids.join(",");
         const vidRes   = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&id=${videoIds}&key=${apiKey}`);
         const vidData  = await vidRes.json();
         const existing = JSON.parse(localStorage.getItem("zc_cards")||"[]");
@@ -3086,6 +3082,7 @@ export default function ZeroClip() {
           setCards(p=>{ const n=[...newCards,...p]; localStorage.setItem("zc_cards",JSON.stringify(n)); return n; });
         }
       }
+      if (updatedRefs.some((r,i)=>r.id!==refChannels[i]?.id)) saveRefChannels(updatedRefs);
       // 동기화 후 배수 "×?" 남아있는 기존 카드 자동 복구
       setCards(p=>{
         const chAvgViews = {};
