@@ -1659,7 +1659,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
         const vd = await vr.json();
         if (vd.error) { if (vd.error.errors?.[0]?.reason==="quotaExceeded") { quota=true; break; } continue; }
         const vids = (vd.items||[]).map(v=>({
-          id:v.id, title:v.snippet.title, tags:(v.snippet.tags||[]).join(" "), desc:(v.snippet.description||"").slice(0,300), channel:v.snippet.channelTitle,
+          id:v.id, title:v.snippet.title, tags:(v.snippet.tags||[]).join(" "), desc:(v.snippet.description||"").slice(0,300), channel:v.snippet.channelTitle, chId:v.snippet.channelId,
           thumb:v.snippet.thumbnails?.medium?.url||"", views:parseInt(v.statistics?.viewCount||0),
           days:Math.max(0,Math.floor((Date.now()-new Date(v.snippet.publishedAt))/86400000)),
         }));
@@ -1785,6 +1785,9 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
   // eslint-disable-next-line
   },[data?.at, busy, works.length]);
 
+  // 채널 바로가기: 등록할 때 넣은 채널 주소 → 채널 ID 순서
+  const chUrl = h => { const r = refChannels.find(c=>c.name===h.channel); return r?.url || (h.chId?`https://www.youtube.com/channel/${h.chId}/shorts`:`https://www.youtube.com/results?search_query=${encodeURIComponent(h.channel)}`); };
+  const ChLink = ({h, cls}) => <a href={chUrl(h)} target="_blank" rel="noopener noreferrer" className={`hover:underline hover:text-orange-700 ${cls||""}`} title={`${h.channel} 채널로 가기`}>{h.channel}</a>;
   const seg = (on) => `h-10 px-3.5 text-sm font-bold rounded-[10px] border transition-colors ${on?"bg-gray-900 border-gray-900 text-white":"bg-white border-gray-200 text-gray-700 hover:border-gray-400"}`;
   const multCls = m => m>=10?"text-red-600":m>=5?"text-orange-700":"text-gray-900";
   const Fresh = ({d}) => d<7 ? <span className="ml-1.5 text-xs font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 whitespace-nowrap">집계 중</span> : null;
@@ -1870,7 +1873,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
                         </div>
                       </div>
                     </td>
-                    <td className="py-3 pr-3 whitespace-nowrap"><span className="font-bold text-gray-900">{g.top.channel}</span>{g.chs.length>1&&<span className="text-gray-500"> 외 {g.chs.length-1}곳</span>}</td>
+                    <td className="py-3 pr-3 whitespace-nowrap"><ChLink h={g.top} cls="font-bold text-gray-900"/>{g.chs.length>1&&<span className="text-gray-500 cursor-help" title={g.chs.slice(1).join("\n")}> 외 {g.chs.length-1}곳</span>}</td>
                     <td className={`py-3 pr-3 text-right font-extrabold text-lg tabular-nums whitespace-nowrap ${multCls(g.top.mult)}`}>×{g.top.mult}</td>
                     <td className="py-3 pr-3 text-right whitespace-nowrap tabular-nums text-gray-700">{g.newest===0?"오늘":`${g.newest}일 전`}<Fresh d={g.newest}/></td>
                     <td className="py-3 pl-6 pr-3">{trends.enabled===false?<span className="text-xs text-gray-400">준비 중</span>:<Spark pts={trends.series[g.top.id]}/>}</td>
@@ -1888,7 +1891,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
                 <tbody>{list.map(h=>(
                   <tr key={h.id} className="border-b border-gray-100 last:border-0">
                     <td className="py-2.5 pl-4 w-24"><a href={`https://www.youtube.com/shorts/${h.id}`} target="_blank" rel="noopener noreferrer"><img src={h.thumb} alt="" className="w-20 h-12 object-cover rounded-md bg-gray-200"/></a></td>
-                    <td className="py-2.5 pr-3"><a href={`https://www.youtube.com/shorts/${h.id}`} target="_blank" rel="noopener noreferrer" className="font-bold text-gray-900 hover:underline line-clamp-1">{h.title}</a><span className="text-xs text-gray-500">{h.channel}</span></td>
+                    <td className="py-2.5 pr-3"><a href={`https://www.youtube.com/shorts/${h.id}`} target="_blank" rel="noopener noreferrer" className="font-bold text-gray-900 hover:underline line-clamp-1">{h.title}</a><ChLink h={h} cls="text-xs text-gray-500"/></td>
                     <td className="py-2.5 pr-3 whitespace-nowrap">{h.work?<>{h.work.title}{h.work.ai&&<span className="ml-1 text-xs font-bold text-violet-700">AI</span>}</>:<span className="text-gray-400">미확인</span>}</td>
                     <td className={`py-2.5 pr-3 text-right font-extrabold tabular-nums ${multCls(h.mult)}`}>×{h.mult}</td>
                     <td className="py-2.5 pr-3 text-right tabular-nums whitespace-nowrap">{fmtViews(h.views)}</td>
