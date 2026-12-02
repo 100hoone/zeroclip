@@ -1617,7 +1617,7 @@ const norm = t => (t||"").replace(/[\s:·.,!?'"#\-~()[\]]/g,"").toLowerCase();
 
 const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSeatCheck, onOpenSettings, onGoChannels }) => {
   // 작품 인식 결과: { 영상ID: { w:작품명|null, s:1(썸네일·메타 확인) | 3(영상 내용까지 확인) } }
-  const [ident, setIdent] = useState(()=>{ try { return JSON.parse(localStorage.getItem("gb_ident2")||"{}"); } catch { return {}; } });
+  const [ident, setIdent] = useState(()=>{ try { return JSON.parse(localStorage.getItem("gb_ident3")||"{}"); } catch { return {}; } });
   const identRef = useRef(ident);
   const [idBusy, setIdBusy] = useState(false);
   const [idMsg, setIdMsg] = useState("");
@@ -1683,13 +1683,26 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
     const m = (d||"").match(/(?:프로그램|작품명|작품|드라마|영화|원작|출처)\s*[:：|]\s*[《<「『"']?([^\n《》<>「」『』"'#|/,]{2,30})/) || (d||"").match(/[《「『]([^》」』\n]{2,30})[》」』]/);
     return m ? m[1].trim() : null;
   };
+  const matchList = name => { const k = norm(searchName(name)); return k.length>=2 ? workIndex.find(x=>x.key===k||(x.key.length>=3&&(k.includes(x.key)||x.key.includes(k))))?.w : null; };
   const findWork = v => {
     const t = norm(v.title+" "+v.tags); const w = workIndex.find(x=>t.includes(x.key))?.w;
     if (w) return w;
-    const dw = descWork(v.desc);
-    const ai = dw || ident[v.id]?.w; if (!ai) return null;
-    const k = norm(searchName(ai)); const hit = workIndex.find(x=>x.key===k||k.includes(x.key)||x.key.includes(k));
-    return hit ? { ...hit.w, ai:!dw } : { title:ai, ai:!dw, external:true };
+    const ai = ident[v.id]; if (!ai?.w) return null;
+    const hit = matchList(ai.w);
+    return hit ? { ...hit, ai:true, how:ai.src } : { title:ai.w, thumbnail:ai.poster||"", kind:ai.kind||"", year:ai.year||"", ai:true, how:ai.src, external:true };
+  };
+  // 찾은 이름을 확인: 국밥리스트에 있으면 그대로, 아니면 TMDB에 실제로 있는 작품인지 확인하고 정식 제목·포스터를 붙임
+  const verifyNames = async (names) => {
+    const ask = [...new Set(names.filter(n=>n && !matchList(n)))];
+    if (!ask.length) return {};
+    try { const r = await fetch("/api/identify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"verify",names:ask})}); const d = await r.json(); return d.verified||{}; } catch { return {}; }
+  };
+  const settle = (name, ver, trusted) => {
+    if (!name) return null;
+    if (matchList(name)) return { w:name };
+    const v = ver[name];
+    if (v) return { w:v.title, poster:v.poster, kind:v.kind, year:v.year };
+    return trusted ? { w:name } : null; // 유튜브가 붙인 정보는 TMDB에 없어도 믿고, AI·설명란 추측은 버림
   };
 
   const list = (data?.hits||[]).filter(h=>h.days<=days && h.mult>=minMult).map(h=>({...h, work:findWork(h)})).sort((a,b)=>b.mult-a.mult);
@@ -1706,7 +1719,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
   const trends = useTrends(list.map(h=>h.id));
   const unknownAll = (data?.hits||[]).filter(h=>h.mult>=2).map(h=>({...h, work:findWork(h)})).filter(h=>!h.work);
   const unknown = list.filter(h=>!h.work && ((ident[h.id]?.s||0)<3 || !ident[h.id]?.p));
-  const saveIdent = next => { identRef.current = next; setIdent(next); try { localStorage.setItem("gb_ident2", JSON.stringify(next)); } catch {} };
+  const saveIdent = next => { identRef.current = next; setIdent(next); try { localStorage.setItem("gb_ident3", JSON.stringify(next)); } catch {} };
   const callId = async (mode, items) => {
     const r = await fetch("/api/identify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ key:geminiKey, mode, items:items.map(h=>({id:h.id,title:h.title,desc:h.desc||"",tags:h.tags||""})), works:works.map(w=>searchName(w.title)) })});
     const d = await r.json(); if (!r.ok) throw new Error(d.error||"실패"); return d.results||[];
@@ -1717,13 +1730,21 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
     setIdBusy(true); setIdMsg("");
     let found = 0;
     try {
-      // 0차: 유튜브 "프로그램" 정보 (키 필요 없음)
+      // 0차: 설명란("프로그램: ○○", 《○○》)과 유튜브 "프로그램" 정보 (키 필요 없음)
       const s0 = targets.filter(h=>!identRef.current[h.id]?.p).slice(0,48);
       for (let i=0;i<s0.length;i+=12) {
-        setIdMsg(`작품 찾는 중 · 유튜브 프로그램 정보 확인 ${Math.min(i+12,s0.length)}/${s0.length}`);
-        const res = await callId("page", s0.slice(i,i+12));
+        setIdMsg(`작품 찾는 중 · 설명란·유튜브 프로그램 정보 확인 ${Math.min(i+12,s0.length)}/${s0.length}`);
+        const chunk = s0.slice(i,i+12);
+        const res = await callId("page", chunk);
+        const pg = Object.fromEntries(res.map(o=>[o.id,o.work]));
+        const ver = await verifyNames(chunk.flatMap(h=>[pg[h.id], descWork(h.desc)]));
         const next = { ...identRef.current };
-        res.forEach(o=>{ const prev = next[o.id]||{}; next[o.id] = o.work ? { w:o.work, s:3, p:true } : { ...prev, w:prev.w||null, s:prev.s||0, p:true }; if (o.work) found++; });
+        chunk.forEach(h=>{
+          const got = settle(pg[h.id], ver, true) || settle(descWork(h.desc), ver, false);
+          const prev = next[h.id]||{};
+          next[h.id] = got ? { ...got, s:3, p:true, src:pg[h.id]?"유튜브 정보":"설명란" } : { ...prev, w:prev.w||null, s:prev.s||0, p:true };
+          if (got) found++;
+        });
         saveIdent(next);
       }
       if (!isValidGeminiKey(geminiKey)) {
@@ -1735,8 +1756,9 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
       for (let i=0;i<s1.length;i+=12) {
         setIdMsg(`작품 찾는 중 · 썸네일·제목 확인 ${Math.min(i+12,s1.length)}/${s1.length}`);
         const res = await callId("meta", s1.slice(i,i+12));
+        const ver = await verifyNames(res.map(o=>o.work));
         const next = { ...identRef.current };
-        res.forEach(o=>{ next[o.id] = { ...next[o.id], w:o.work, s:1 }; if (o.work) found++; });
+        res.forEach(o=>{ const got = settle(o.work, ver, false); next[o.id] = { ...next[o.id], ...(got||{w:null}), s:1, src:"썸네일·제목" }; if (got) found++; });
         saveIdent(next);
       }
       const s3 = targets.filter(h=>{ const x=identRef.current[h.id]; return x && !x.w && x.s<3; }).slice(0,6);
@@ -1744,8 +1766,9 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
         setIdMsg(`작품 찾는 중 · 영상 내용 확인 ${i+1}/${s3.length}`);
         try {
           const [o] = await callId("video", [s3[i]]);
-          saveIdent({ ...identRef.current, [s3[i].id]: { ...identRef.current[s3[i].id], w:o?.work||null, s:3 } });
-          if (o?.work) found++;
+          const got = settle(o?.work, await verifyNames([o?.work]), false);
+          saveIdent({ ...identRef.current, [s3[i].id]: { ...identRef.current[s3[i].id], ...(got||{w:null}), s:3, src:"영상 내용" } });
+          if (got) found++;
         } catch(e) { if (/키|크레딧/.test(e.message)) throw e; saveIdent({ ...identRef.current, [s3[i].id]: { ...identRef.current[s3[i].id], w:null, s:3 } }); }
       }
       const left = targets.filter(h=>{ const x=identRef.current[h.id]; return !x || (!x.w && x.s<3); }).length;
@@ -1835,10 +1858,10 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
                         <div className="min-w-0">
                           {g.work ? <>
                             <p className="font-bold text-gray-900">{g.work.title}</p>
-                            <p className="text-xs text-gray-500 leading-snug">{g.work.external?"제작·배급 정보 없음":[g.work.producer&&`제작 ${g.work.producer}`, g.work.distributor&&`배급 ${g.work.distributor}`].filter(Boolean).join(" · ")}</p>
+                            <p className="text-xs text-gray-500 leading-snug">{g.work.external?[g.work.year,g.work.kind].filter(Boolean).join(" ")||"작품 정보 없음":[g.work.producer&&`제작 ${g.work.producer}`, g.work.distributor&&`배급 ${g.work.distributor}`].filter(Boolean).join(" · ")}</p>
                             <span className="inline-flex gap-1 mt-1">
                               {!g.work.external&&<span className={`text-xs font-bold px-1.5 py-0.5 rounded ${SAFETY_STYLE[g.work.safety]||SAFETY_STYLE["안전"]}`}>{SAFETY_LABEL[g.work.safety]||g.work.safety}</span>}
-                              {g.work.ai&&<span className="text-xs font-bold px-1.5 py-0.5 rounded bg-violet-50 text-violet-700">AI로 찾음</span>}
+                              {g.work.ai&&<span className="text-xs font-bold px-1.5 py-0.5 rounded bg-violet-50 text-violet-700" title="작품을 찾은 근거">{g.work.how||"자동 인식"}</span>}
                             </span>
                           </> : <>
                             <p className="font-bold text-gray-900">작품 미확인</p>
