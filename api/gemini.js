@@ -87,7 +87,8 @@ export default async function handler(req, res) {
       if (data.error?.code === 429 || data.error?.status === 'RESOURCE_EXHAUSTED') {
         const q = quotaKind(data.error);
         quotaCount++; kinds.push(q.kind);
-        failures.push(`${model}: ${KIND_TEXT[q.kind]}${q.retrySec ? ` (${q.retrySec}초 후 가능)` : ''}`);
+        const raw = q.kind === 'unknown' ? ` [${(data.error?.message || JSON.stringify(data.error) || '').slice(0, 220)}]` : '';
+        failures.push(`${model}: ${KIND_TEXT[q.kind]}${q.retrySec ? ` (${q.retrySec}초 후 가능)` : ''}${raw}`);
         continue;
       }
       if (data.error?.code === 503 || data.error?.status === 'UNAVAILABLE') { busyCount++; failures.push(`${model}: 과부하`); continue; }
