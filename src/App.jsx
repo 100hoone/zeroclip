@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 
 // ─────────────────────────────────────────────
 // 상수 데이터
@@ -1621,6 +1621,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
   const identRef = useRef(ident);
   const [idBusy, setIdBusy] = useState(false);
   const [idMsg, setIdMsg] = useState("");
+  const [openG, setOpenG] = useState({}); // 작품별 보기에서 펼친 작품
   const [data, setData] = useState(()=>{ try { return JSON.parse(localStorage.getItem(RADAR_KEY)||"null"); } catch { return null; } });
   const [busy, setBusy] = useState(false);
   const [prog, setProg] = useState("");
@@ -1875,8 +1876,8 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
                 <thead><tr className="text-left text-xs text-gray-500 border-b border-gray-200">
                   <th className="py-2.5 pl-4 font-bold">작품</th><th className="py-2.5 font-bold">튄 채널</th><th className="py-2.5 font-bold text-right">최고 배수</th><th className="py-2.5 font-bold text-right">최근 영상</th><th className="py-2.5 pl-6 font-bold">추이</th><th className="py-2.5 pr-4"></th>
                 </tr></thead>
-                <tbody>{groups.map(g=>(
-                  <tr key={g.key} className="border-b border-gray-100 last:border-0 align-middle">
+                <tbody>{groups.map(g=>(<React.Fragment key={g.key}>
+                  <tr className={`align-middle ${openG[g.key]?"":"border-b border-gray-100"}`}>
                     <td className="py-3 pl-4 pr-3">
                       <div className="flex items-center gap-3 min-w-0">
                         {g.work
@@ -1888,8 +1889,11 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
                             <p className="text-xs text-gray-500 leading-snug">{g.work.external?[g.work.year,g.work.kind].filter(Boolean).join(" ")||"작품 정보 없음":[g.work.producer&&`제작 ${g.work.producer}`, g.work.distributor&&`배급 ${g.work.distributor}`].filter(Boolean).join(" · ")}</p>
                             <span className="inline-flex gap-1 mt-1">
                               {!g.work.external&&<span className={`text-xs font-bold px-1.5 py-0.5 rounded ${SAFETY_STYLE[g.work.safety]||SAFETY_STYLE["안전"]}`}>{SAFETY_LABEL[g.work.safety]||g.work.safety}</span>}
-                              {g.work.ai&&<span className="text-xs font-bold px-1.5 py-0.5 rounded bg-violet-50 text-violet-700" title="작품을 찾은 근거">{g.work.how||"자동 인식"}</span>}
+                              {g.work.ai&&<span className={`text-xs font-bold px-1.5 py-0.5 rounded ${g.work.how==="영상 내용"||g.work.how==="썸네일·제목"?"bg-amber-50 text-amber-700":"bg-violet-50 text-violet-700"}`} title={g.work.how==="영상 내용"||g.work.how==="썸네일·제목"?"AI가 추정한 작품이에요. 아래 영상을 보고 확인하세요.":"작품을 찾은 근거"}>{g.work.how==="영상 내용"||g.work.how==="썸네일·제목"?`AI 추정 · ${g.work.how}`:(g.work.how||"자동 인식")}</span>}
                             </span>
+                            <button onClick={()=>setOpenG(o=>({...o,[g.key]:!o[g.key]}))} className="block mt-1 text-xs font-bold text-gray-500 hover:text-gray-900" aria-expanded={!!openG[g.key]}>
+                              {openG[g.key]?"▲ 영상 접기":`▼ 튄 영상 ${g.hits.length}개 보기`}
+                            </button>
                           </> : <>
                             <p className="font-bold text-gray-900">작품 미확인 <button onClick={()=>fixWork(g.hits, "")} className="ml-1 text-xs font-bold text-gray-400 hover:text-gray-900 underline">직접 입력</button></p>
                             <a href={`https://www.youtube.com/shorts/${g.top.id}`} target="_blank" rel="noopener noreferrer" className="text-xs text-gray-500 hover:underline line-clamp-2">{g.top.title}</a>
@@ -1905,7 +1909,28 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
                       ? <button onClick={()=>onSeatCheck(g.work.title)} className="h-9 px-3 rounded-lg border border-gray-200 text-sm font-bold hover:border-gray-400 whitespace-nowrap">자리 체크</button>
                       : <a href={`https://www.youtube.com/shorts/${g.top.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center h-9 px-3 rounded-lg border border-gray-200 text-sm font-bold hover:border-gray-400 whitespace-nowrap">영상 보기</a>}</td>
                   </tr>
-                ))}</tbody>
+                  {openG[g.key]&&(
+                    <tr className="border-b border-gray-100 bg-gray-50">
+                      <td colSpan={6} className="px-4 py-2">
+                        <ul className="divide-y divide-gray-200">
+                          {g.hits.map(h=>(
+                            <li key={h.id} className="flex items-center gap-3 py-2">
+                              <a href={`https://www.youtube.com/shorts/${h.id}`} target="_blank" rel="noopener noreferrer" className="flex-shrink-0"><img src={h.thumb} alt="" className="w-20 h-12 object-cover rounded-md bg-gray-200"/></a>
+                              <div className="min-w-0 flex-1">
+                                <a href={`https://www.youtube.com/shorts/${h.id}`} target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-gray-900 hover:underline line-clamp-1">{h.title}</a>
+                                <ChLink h={h} cls="text-xs text-gray-500"/>
+                              </div>
+                              <span className={`text-sm font-extrabold tabular-nums w-16 text-right ${multCls(h.mult)}`}>×{h.mult}</span>
+                              <span className="text-sm tabular-nums text-gray-700 w-14 text-right">{fmtViews(h.views)}</span>
+                              <span className="text-xs text-gray-500 w-14 text-right">{h.days===0?"오늘":`${h.days}일 전`}</span>
+                              <button onClick={()=>fixWork([h], g.work?.title||"")} className="text-xs font-bold text-gray-500 hover:text-gray-900 underline w-20 text-right">이 영상만 수정</button>
+                            </li>
+                          ))}
+                        </ul>
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>))}</tbody>
               </table>
             ) : (
               <table className="w-full text-sm min-w-[760px]">
