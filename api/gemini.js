@@ -14,12 +14,13 @@ function quotaKind(err) {
   const ids = (err?.details || []).flatMap(d => (d.violations || []).map(v => v.quotaId || '')).join(' ');
   const retry = (err?.details || []).find(d => (d['@type'] || '').includes('RetryInfo'))?.retryDelay || '';
   const retrySec = parseInt(retry) || 0;
+  if (/prepayment credits are depleted|prepay/i.test(msg)) return { kind: 'prepay', retrySec };
   if (/limit:\s*0\b/.test(msg)) return { kind: 'zero', retrySec };
   if (/PerDay/i.test(ids)) return { kind: 'day', retrySec };
   if (/PerMinute/i.test(ids)) return { kind: 'minute', retrySec };
   return { kind: 'unknown', retrySec };
 }
-const KIND_TEXT = { minute: '1분 한도 초과', day: '하루 한도 초과', zero: '무료 한도 없음', unknown: '사용량 초과' };
+const KIND_TEXT = { minute: '1분 한도 초과', day: '하루 한도 초과', zero: '무료 한도 없음', prepay: '선불 크레딧 소진', unknown: '사용량 초과' };
 
 async function callGemini(model, key, payload) {
   const r = await fetch(
@@ -108,7 +109,8 @@ export default async function handler(req, res) {
   const detail = `\n(상세: ${failures.join(' / ')})`;
   if (quotaCount > 0 && busyCount === 0) {
     let msg;
-    if (kinds.includes('minute')) msg = `Gemini 1분 사용량을 잠깐 넘었어요. 1분쯤 뒤에 다시 눌러주세요. (하루 사용량이 끝난 건 아니에요)`;
+    if (kinds.every(k => k === 'prepay')) msg = `이 Gemini 키는 결제가 연결된 유료 프로젝트 키인데, 충전해 둔 선불 크레딧이 다 떨어졌어요. 유료 프로젝트 키는 무료 사용량이 적용되지 않아요. 무료로 쓰려면 Google AI Studio(aistudio.google.com/apikey)에서 결제가 연결되지 않은 새 프로젝트로 키를 새로 만들어 설정에 넣어주세요.`;
+    else if (kinds.includes('minute')) msg = `Gemini 1분 사용량을 잠깐 넘었어요. 1분쯤 뒤에 다시 눌러주세요. (하루 사용량이 끝난 건 아니에요)`;
     else if (kinds.every(k => k === 'zero')) msg = `이 Gemini 키는 무료 사용량이 0으로 잡혀 있어요. Google AI Studio(aistudio.google.com/apikey)에서 "새 프로젝트에 키 만들기"로 키를 새로 받아 설정에 넣어주세요.`;
     else msg = `오늘 Gemini 무료 사용량을 다 썼어요. 매일 오후 5시(한국 시간)에 초기화돼요. 계속 쓰려면 Google AI Studio에서 결제 수단을 등록하면 한도가 올라가요.`;
     return res.status(429).json({ error: msg + detail });
