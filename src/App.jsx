@@ -3614,7 +3614,19 @@ export default function ZeroClip() {
           )}
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h1 className="text-[28px] font-extrabold tracking-tight text-gray-900 leading-tight">자산리스트</h1>
+              <div className="flex items-center gap-2">
+                <h1 className="text-[28px] font-extrabold tracking-tight text-gray-900 leading-tight">자산리스트</h1>
+                <div className="relative group">
+                  <button type="button" aria-label="Gemini 키 주의사항" aria-describedby="gemini-tip"
+                    className="w-6 h-6 rounded-full border-2 border-gray-300 text-gray-400 text-xs font-black flex items-center justify-center hover:border-gray-400 hover:text-gray-500 focus:outline-none focus:border-gray-500 focus:text-gray-600 mt-1">!</button>
+                  <div id="gemini-tip" role="tooltip"
+                    className="invisible opacity-0 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 transition-opacity absolute left-0 top-full mt-2 z-40 w-80 bg-gray-900 text-white text-sm leading-relaxed rounded-xl p-4 shadow-xl">
+                    <p className="font-bold mb-1.5">Gemini 키는 무료 키로 쓰세요</p>
+                    <p className="text-gray-300">구글 계정에 결제 수단을 한 번이라도 등록하면, 새로 만든 키도 유료 프로젝트로 잡혀요. 그러면 무료 사용량이 적용되지 않고, 선불 크레딧을 충전하기 전까지 분석이 막혀요.</p>
+                    <p className="text-gray-300 mt-1.5">결제 수단을 등록하지 않은 구글 계정으로 키를 만들어 주세요.</p>
+                  </div>
+                </div>
+              </div>
               <p className="text-sm text-gray-500 mt-1">레퍼런스 채널에서 모은 영상 {cards.length}개{lastSynced?` · 마지막 업데이트 ${calcDaysAgoText(lastSynced)}`:""}</p>
             </div>
             <div className="flex gap-2">
