@@ -1793,12 +1793,17 @@ const SeatCheckTab = ({ apiKey, query, setQuery, onOpenSettings }) => {
   },[]);
 
   const chCount = new Set(rows.map(r=>r.channel)).size;
-  const fresh = rows.filter(r=>r.days<=7).length;
-  const verdict = rows.length<=4
-    ? { t:"들어갈 만한 자리예요", d:"최근 한 달 동안 이 작품으로 올라온 쇼츠가 적어요.", c:"border-emerald-600 bg-emerald-50 text-emerald-900" }
-    : rows.length<=12
-    ? { t:"몇 채널이 이미 다뤘어요", d:"조회수가 높은 영상과 겹치지 않는 장면을 고르세요.", c:"border-amber-500 bg-amber-50 text-amber-900" }
-    : { t:"자리가 많이 찼어요", d:"최근 한 달 동안 올라온 영상이 많아요. 다른 작품을 먼저 보는 걸 추천해요.", c:"border-red-500 bg-red-50 text-red-900" };
+  // 판단 기준: 올라온 개수보다 "잘 된 영상"이 몇 개인지 (10만 회 이상)
+  const HIT = 100000;
+  const strong = rows.filter(r=>r.views>=HIT).length;
+  const topV = rows[0]?.views||0;
+  const verdict = rows.length===0
+    ? { t:"들어갈 만한 자리예요", d:"최근 한 달 동안 이 작품으로 올라온 쇼츠가 없어요.", c:"border-emerald-600 bg-emerald-50 text-emerald-900" }
+    : strong===0
+    ? { t:"들어갈 만한 자리예요", d:`${rows.length}개가 올라왔지만 10만 회를 넘은 영상이 없어요 (최고 ${fmtViews(topV)}회). 잘 만든 영상이 아직 없다는 뜻이에요.`, c:"border-emerald-600 bg-emerald-50 text-emerald-900" }
+    : strong<=2
+    ? { t:"해볼 만한 자리예요", d:`10만 회를 넘은 영상이 ${strong}개 있어요 (최고 ${fmtViews(topV)}회). 이 영상들과 겹치지 않는 장면을 고르세요.`, c:"border-amber-500 bg-amber-50 text-amber-900" }
+    : { t:"자리가 많이 찼어요", d:`10만 회를 넘은 영상이 ${strong}개나 있어요 (최고 ${fmtViews(topV)}회). 다른 작품을 먼저 보는 걸 추천해요.`, c:"border-red-500 bg-red-50 text-red-900" };
 
   return (
     <main className="max-w-7xl mx-auto px-4 py-7">
@@ -1828,7 +1833,7 @@ const SeatCheckTab = ({ apiKey, query, setQuery, onOpenSettings }) => {
       {state==="done"&&(
         <>
           <div className="grid gap-3 mt-5" style={{gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))"}}>
-            {[["최근 30일 올라온 쇼츠",rows.length,"개"],["이 작품을 올린 채널",chCount,"곳"],["30일 조회수 합계",fmtViews(rows.reduce((a,r)=>a+r.views,0)),"회"],["최근 7일 안에 올라옴",fresh,"개"]].map(([l,v,u])=>(
+            {[["최근 30일 올라온 쇼츠",rows.length,"개"],["이 작품을 올린 채널",chCount,"곳"],["30일 조회수 합계",fmtViews(rows.reduce((a,r)=>a+r.views,0)),"회"],["10만 회 넘은 영상",strong,"개"]].map(([l,v,u])=>(
               <div key={l} className="bg-white border border-gray-200 rounded-xl p-4">
                 <p className="text-xs font-bold text-gray-500">{l}</p>
                 <p className="text-3xl font-extrabold text-gray-900 mt-1 tabular-nums">{v}<span className="text-sm font-bold text-gray-500"> {u}</span></p>
