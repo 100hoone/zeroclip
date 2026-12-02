@@ -98,7 +98,7 @@ JSON으로만 답하세요: {"work":"작품명 또는 null","conf":"high 또는 
     const list = items.filter(x => okId(x.id)).slice(0, 12);
     const parts = [];
     for (const [i, x] of list.entries()) {
-      parts.push({ text: `[${i}] 제목: ${String(x.title || '').slice(0, 150)}\n설명: ${String(x.desc || '').slice(0, 300).replace(/\s+/g, ' ')}\n태그: ${String(x.tags || '').slice(0, 200)}` });
+      parts.push({ text: `[${i}] 제목: ${String(x.title || '').slice(0, 150)}\n설명: ${String(x.desc || '').slice(0, 1000).replace(/\s+/g, ' ')}\n태그: ${String(x.tags || '').slice(0, 200)}` });
       try {
         const r = await fetch(`https://i.ytimg.com/vi/${x.id}/hqdefault.jpg`);
         if (r.ok) parts.push({ inlineData: { mimeType: 'image/jpeg', data: Buffer.from(await r.arrayBuffer()).toString('base64') } });
@@ -106,13 +106,14 @@ JSON으로만 답하세요: {"work":"작품명 또는 null","conf":"high 또는 
     }
     if (!parts.length) return res.status(200).json({ results: [] });
     const prompt = `아래는 한국 드라마·영화 리뷰 쇼츠들의 썸네일과 제목·설명·태그예요. 각 영상이 어떤 작품(드라마·영화)을 다루는지 알아내세요.
-1순위: 썸네일 하단이나 구석의 작품 로고·타이틀 글자. 2순위: 제목·설명 속 작품명. 태그는 노출용으로 다른 인기작 이름을 넣는 경우가 많으니 근거로 쓰지 마세요. 3순위: 썸네일 속 배우 얼굴.
+1순위: 썸네일 하단이나 구석의 작품 로고·타이틀 글자. 2순위: 제목·설명 속 작품명. 3순위: 설명란에 적힌 줄거리(등장인물 이름, 직업, 사건, 배경)로 어떤 작품인지 특정. 태그는 노출용으로 다른 인기작 이름을 넣는 경우가 많으니 근거로 쓰지 마세요.
 가능하면 아래 목록에 있는 이름 그대로, 없으면 실제 작품의 한국어 공식 제목으로 답하세요. 확실하지 않으면 null로 두세요 (추측 금지).
 작품 목록: ${workList}
-작품 로고·타이틀 글자나 제목·설명에 작품명이 직접 보일 때만 conf를 "high"로 하세요. 배우 얼굴이나 인물 이름만으로 추측했다면 "low"예요. 사람 이름(배우·등장인물)을 작품명으로 답하지 마세요.
-JSON 배열로만 답하세요: [{"i":번호,"work":"작품명 또는 null","conf":"high 또는 low","why":"근거 10자 이내"}]`;
+conf "high"는 ① 작품 로고·타이틀 글자나 제목·설명에 작품명이 직접 보이거나 ② 설명란 줄거리의 등장인물 이름·설정이 한 작품과 분명히 일치할 때만이에요. 배우 얼굴만 보고 추측했거나, 줄거리가 여러 작품에 들어맞으면 "low"예요. 사람 이름(배우·등장인물)을 작품명으로 답하지 마세요.
+basis는 근거 종류: "logo"(썸네일 로고·글자), "text"(제목·설명 속 작품명), "story"(설명란 줄거리), "face"(얼굴).
+JSON 배열로만 답하세요: [{"i":번호,"work":"작품명 또는 null","conf":"high 또는 low","basis":"logo|text|story|face","why":"근거 10자 이내"}]`;
     const arr = await ask(key, [{ text: prompt }, ...parts]);
-    const results = (Array.isArray(arr) ? arr : []).map(o => ({ id: list[o.i]?.id, work: o.conf === 'high' ? clean(o.work) : null, why: o.why || '' })).filter(o => o.id);
+    const results = (Array.isArray(arr) ? arr : []).map(o => ({ id: list[o.i]?.id, work: o.conf === 'high' && o.basis !== 'face' ? clean(o.work) : null, basis: o.basis || '', why: o.why || '' })).filter(o => o.id);
     list.forEach(x => { if (!results.find(r => r.id === x.id)) results.push({ id: x.id, work: null, why: '' }); });
     return res.status(200).json({ results });
   } catch (e) {

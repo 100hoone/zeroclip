@@ -1617,7 +1617,7 @@ const norm = t => (t||"").replace(/[\s:·.,!?'"#\-~()[\]]/g,"").toLowerCase();
 
 const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSeatCheck, onOpenSettings, onGoChannels }) => {
   // 작품 인식 결과: { 영상ID: { w:작품명|null, s:1(썸네일·메타 확인) | 3(영상 내용까지 확인) } }
-  const [ident, setIdent] = useState(()=>{ try { return JSON.parse(localStorage.getItem("gb_ident7")||"{}"); } catch { return {}; } });
+  const [ident, setIdent] = useState(()=>{ try { return JSON.parse(localStorage.getItem("gb_ident8")||"{}"); } catch { return {}; } });
   const identRef = useRef(ident);
   const [idBusy, setIdBusy] = useState(false);
   const [idMsg, setIdMsg] = useState("");
@@ -1660,7 +1660,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
         const vd = await vr.json();
         if (vd.error) { if (vd.error.errors?.[0]?.reason==="quotaExceeded") { quota=true; break; } continue; }
         const vids = (vd.items||[]).map(v=>({
-          id:v.id, title:v.snippet.title, tags:(v.snippet.tags||[]).join(" "), desc:(v.snippet.description||"").slice(0,300), channel:v.snippet.channelTitle, chId:v.snippet.channelId,
+          id:v.id, title:v.snippet.title, tags:(v.snippet.tags||[]).join(" "), desc:(v.snippet.description||"").slice(0,1000), channel:v.snippet.channelTitle, chId:v.snippet.channelId,
           thumb:v.snippet.thumbnails?.medium?.url||"", views:parseInt(v.statistics?.viewCount||0),
           days:Math.max(0,Math.floor((Date.now()-new Date(v.snippet.publishedAt))/86400000)),
         }));
@@ -1731,7 +1731,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
   const trends = useTrends(list.map(h=>h.id));
   const unknownAll = (data?.hits||[]).filter(h=>h.mult>=2).map(h=>({...h, work:findWork(h)})).filter(h=>!h.work);
   const unknown = list.filter(h=>!h.work && ((ident[h.id]?.s||0)<3 || !ident[h.id]?.p));
-  const saveIdent = next => { identRef.current = next; setIdent(next); try { localStorage.setItem("gb_ident7", JSON.stringify(next)); } catch {} };
+  const saveIdent = next => { identRef.current = next; setIdent(next); try { localStorage.setItem("gb_ident8", JSON.stringify(next)); } catch {} };
   const callId = async (mode, items) => {
     const r = await fetch("/api/identify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ key:geminiKey, mode, items:items.map(h=>({id:h.id,title:h.title,desc:h.desc||"",tags:h.tags||""})), works:works.map(w=>searchName(w.title)) })});
     const d = await r.json(); if (!r.ok) throw new Error(d.error||"실패"); return d.results||[];
@@ -1774,7 +1774,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
         const res = await callId("meta", s1.slice(i,i+12));
         const ver = await verifyNames(res.map(o=>o.work));
         const next = { ...identRef.current };
-        res.forEach(o=>{ const got = settle(o.work, ver, false); next[o.id] = { ...next[o.id], ...(got||{w:null}), s:1, src:"썸네일·제목" }; if (got) found++; });
+        res.forEach(o=>{ const got = settle(o.work, ver, false); next[o.id] = { ...next[o.id], ...(got||{w:null}), s:1, src:({logo:"썸네일 로고",text:"제목·설명",story:"설명란 줄거리"})[o.basis]||"썸네일·제목" }; if (got) found++; });
         saveIdent(next);
       }
       const s3 = targets.filter(h=>{ const x=identRef.current[h.id]; return x && !x.w && x.s<3; }).slice(0,6);
@@ -1889,7 +1889,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
                             <p className="text-xs text-gray-500 leading-snug">{g.work.external?[g.work.year,g.work.kind].filter(Boolean).join(" ")||"작품 정보 없음":[g.work.producer&&`제작 ${g.work.producer}`, g.work.distributor&&`배급 ${g.work.distributor}`].filter(Boolean).join(" · ")}</p>
                             <span className="inline-flex gap-1 mt-1">
                               {!g.work.external&&<span className={`text-xs font-bold px-1.5 py-0.5 rounded ${SAFETY_STYLE[g.work.safety]||SAFETY_STYLE["안전"]}`}>{SAFETY_LABEL[g.work.safety]||g.work.safety}</span>}
-                              {g.work.ai&&<span className={`text-xs font-bold px-1.5 py-0.5 rounded ${g.work.how==="영상 내용"||g.work.how==="썸네일·제목"?"bg-amber-50 text-amber-700":"bg-violet-50 text-violet-700"}`} title={g.work.how==="영상 내용"||g.work.how==="썸네일·제목"?"AI가 추정한 작품이에요. 아래 영상을 보고 확인하세요.":"작품을 찾은 근거"}>{g.work.how==="영상 내용"||g.work.how==="썸네일·제목"?`AI 추정 · ${g.work.how}`:(g.work.how||"자동 인식")}</span>}
+                              {g.work.ai&&<span className={`text-xs font-bold px-1.5 py-0.5 rounded ${["영상 내용","썸네일·제목","썸네일 로고","제목·설명","설명란 줄거리"].includes(g.work.how)?"bg-amber-50 text-amber-700":"bg-violet-50 text-violet-700"}`} title={["영상 내용","썸네일·제목","썸네일 로고","제목·설명","설명란 줄거리"].includes(g.work.how)?"AI가 추정한 작품이에요. 아래 영상을 보고 확인하세요.":"작품을 찾은 근거"}>{["영상 내용","썸네일·제목","썸네일 로고","제목·설명","설명란 줄거리"].includes(g.work.how)?`AI 추정 · ${g.work.how}`:(g.work.how||"자동 인식")}</span>}
                             </span>
                             <button onClick={()=>setOpenG(o=>({...o,[g.key]:!o[g.key]}))} className="block mt-1 text-xs font-bold text-gray-500 hover:text-gray-900" aria-expanded={!!openG[g.key]}>
                               {openG[g.key]?"▲ 영상 접기":`▼ 튄 영상 ${g.hits.length}개 보기`}
@@ -1951,7 +1951,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
               </table>
             )}
           </section>
-          <p className="text-xs text-gray-500 mt-3">배수 = 그 영상 조회수 ÷ 채널 최근 50개 영상 조회수의 중간값. 올린 지 7일이 안 된 영상은 아직 오르는 중이라 "집계 중"으로 표시해요. 작품은 ① 제목·설명란(프로그램: ○○) ② 유튜브 작품 정보 ③ 썸네일 로고 ④ 영상 내용 순서로 자동으로 찾고, TMDB에서 확인된 작품만 보여줘요 (③④는 Gemini 키 필요). 추이는 서버가 하루 한 번 조회수를 기록해서 3일째부터 오르는 중·둔화·멈춤을 판단해요.</p>
+          <p className="text-xs text-gray-500 mt-3">배수 = 그 영상 조회수 ÷ 채널 최근 50개 영상 조회수의 중간값. 올린 지 7일이 안 된 영상은 아직 오르는 중이라 "집계 중"으로 표시해요. 작품은 ① 제목·해시태그·설명란(프로그램: ○○) ② 유튜브 작품 정보 ③ 썸네일 로고·설명란 줄거리 ④ 영상 내용 순서로 자동으로 찾고, TMDB에서 확인된 작품만 보여줘요 (③④는 Gemini 키 필요). 추이는 서버가 하루 한 번 조회수를 기록해서 3일째부터 오르는 중·둔화·멈춤을 판단해요.</p>
         </>
       )}
     </main>
