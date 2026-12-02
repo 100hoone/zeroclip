@@ -1617,7 +1617,7 @@ const norm = t => (t||"").replace(/[\s:·.,!?'"#\-~()[\]]/g,"").toLowerCase();
 
 const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSeatCheck, onOpenSettings, onGoChannels }) => {
   // 작품 인식 결과: { 영상ID: { w:작품명|null, s:1(썸네일·메타 확인) | 3(영상 내용까지 확인) } }
-  const [ident, setIdent] = useState(()=>{ try { return JSON.parse(localStorage.getItem("gb_ident6")||"{}"); } catch { return {}; } });
+  const [ident, setIdent] = useState(()=>{ try { return JSON.parse(localStorage.getItem("gb_ident7")||"{}"); } catch { return {}; } });
   const identRef = useRef(ident);
   const [idBusy, setIdBusy] = useState(false);
   const [idMsg, setIdMsg] = useState("");
@@ -1683,7 +1683,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
     const m = (d||"").match(/(?:프로그램|작품명|작품|드라마|영화|원작|출처)\s*[:：|]\s*[《<「『"']?([^\n《》<>「」『』"'#|/,]{2,30})/) || (d||"").match(/[《「『]([^》」』\n]{2,30})[》」』]/);
     return m ? m[1].trim() : null;
   };
-  const matchList = name => { const k = norm(searchName(name)); return k.length>=2 ? workIndex.find(x=>x.key===k||(x.key.length>=3&&(k.includes(x.key)||x.key.includes(k))))?.w : null; };
+  const matchList = name => { const k = norm(searchName(name)); return k.length>=2 ? workIndex.find(x=>x.key===k||(x.key.length>=3&&k.startsWith(x.key)&&k.length-x.key.length<=4))?.w : null; };
   // 해시태그·괄호 속 작품명 후보 (#재혼황후, 『재혼황후』). 플랫폼·장르 같은 흔한 태그는 제외
   const GENERIC = /^(드라마|영화|쇼츠|shorts|short|드라마추천|영화추천|드라마리뷰|영화리뷰|넷플릭스|netflix|디즈니플러스|디즈니|disney|쿠팡플레이|티빙|tving|웨이브|wavve|왓챠|kdrama|kmovie|드라마요약|영화요약|결말|리뷰|추천|명장면|레전드|몰아보기|ott|tvn|jtbc|sbs|kbs|mbc|ena|mbn|로맨스|스릴러|코미디|액션|범죄|공포|사극|판타지|복수|막장|웹툰원작)$/i;
   const candOf = h => {
@@ -1712,7 +1712,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
     if (!name) return null;
     if (matchList(name)) return { w:name };
     const v = ver[name];
-    if (v && (!needExact || v.exact)) return { w:v.title, poster:v.poster, kind:v.kind, year:v.year };
+    if (v && v.exact) return { w:v.title, poster:v.poster, kind:v.kind, year:v.year }; // TMDB 작품명과 정확히 같을 때만
     return null; // TMDB에 없는 작품이면 미확인으로 둠
   };
 
@@ -1730,7 +1730,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
   const trends = useTrends(list.map(h=>h.id));
   const unknownAll = (data?.hits||[]).filter(h=>h.mult>=2).map(h=>({...h, work:findWork(h)})).filter(h=>!h.work);
   const unknown = list.filter(h=>!h.work && ((ident[h.id]?.s||0)<3 || !ident[h.id]?.p));
-  const saveIdent = next => { identRef.current = next; setIdent(next); try { localStorage.setItem("gb_ident6", JSON.stringify(next)); } catch {} };
+  const saveIdent = next => { identRef.current = next; setIdent(next); try { localStorage.setItem("gb_ident7", JSON.stringify(next)); } catch {} };
   const callId = async (mode, items) => {
     const r = await fetch("/api/identify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ key:geminiKey, mode, items:items.map(h=>({id:h.id,title:h.title,desc:h.desc||"",tags:h.tags||""})), works:works.map(w=>searchName(w.title)) })});
     const d = await r.json(); if (!r.ok) throw new Error(d.error||"실패"); return d.results||[];
