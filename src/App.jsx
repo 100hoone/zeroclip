@@ -1344,6 +1344,8 @@ const GukbapTab = ({ onSeatCheck }) => {
         <span><b className="text-red-700">위험</b> KT알파 · 뉴 계열 · 지상파 · CJ 드라마</span>
       </div>
 
+      <OpenRunStrip onSeatCheck={onSeatCheck}/>
+
       {/* 필터 */}
       {list.length>0&&(
         <div className="flex gap-2 mb-5 flex-wrap items-center">
@@ -1509,6 +1511,234 @@ const GukbapTab = ({ onSeatCheck }) => {
             </div>
           </div>
         </div>
+      )}
+    </main>
+  );
+};
+
+// ─────────────────────────────────────────────
+// 오픈런: 곧 공개되는 OTT 오리지널 (TMDB, 서버에서 12시간 캐시)
+// ─────────────────────────────────────────────
+const OpenRunStrip = ({ onSeatCheck }) => {
+  const [items, setItems] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(()=>{
+    fetch("/api/upcoming").then(r=>r.json()).then(d=>{ if (d.items) setItems(d.items); else setFailed(true); }).catch(()=>setFailed(true));
+  },[]);
+  const dday = date => { const kst=new Date(Date.now()+9*3600000).toISOString().slice(0,10); const n=Math.round((new Date(date)-new Date(kst))/86400000); return n<=0?"오늘 공개":`D-${n}`; };
+  return (
+    <section className="bg-white border border-gray-200 rounded-xl p-4 mb-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+        <h2 className="text-base font-extrabold text-gray-900">오픈런 <span className="text-sm font-medium text-gray-500">· 곧 공개되는 OTT 오리지널</span></h2>
+        <span className="text-xs text-gray-500">TMDB 기준 · 하루 두 번 자동 갱신</span>
+      </div>
+      {failed ? <p className="text-sm text-gray-500">공개 예정 작품을 불러오지 못했어요. 잠시 후 다시 열어주세요.</p>
+      : items===null ? <p className="text-sm text-gray-500">불러오는 중...</p>
+      : items.length===0 ? <p className="text-sm text-gray-500">앞으로 120일 안에 공개 예정인 작품이 없어요.</p>
+      : (
+        <div className="flex gap-3 overflow-x-auto pb-1">
+          {items.map(x=>(
+            <div key={x.id} className="flex-shrink-0 w-[132px] flex flex-col gap-1.5">
+              <div className="relative rounded-lg overflow-hidden bg-gradient-to-b from-gray-600 to-gray-900" style={{aspectRatio:"2/3"}}>
+                {x.poster&&<img src={x.poster} alt="" loading="lazy" onError={e=>{e.currentTarget.style.display="none";}} className="w-full h-full object-cover"/>}
+                <span className="absolute top-1.5 left-1.5 text-xs font-extrabold px-1.5 py-0.5 rounded" style={{background:OR,color:"#111"}}>{dday(x.date)}</span>
+              </div>
+              <p className="text-sm font-bold text-gray-900 leading-snug line-clamp-2" style={{minHeight:"2.5em"}}>{x.title}</p>
+              <p className="text-xs text-gray-500">{x.platform} · {x.date.slice(5).replace("-",".")}</p>
+              <div className="flex items-center gap-1.5">
+                <span className={`text-xs font-bold px-1.5 py-0.5 rounded ${SAFETY_STYLE[x.safety]}`}>{SAFETY_LABEL[x.safety]}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+};
+
+// ─────────────────────────────────────────────
+// 발굴 레이더: 드라마/영화 레퍼런스 채널에서 평소보다 유독 튄 영상
+// 배수 = 영상 조회수 ÷ 그 채널 최근 50개 영상 조회수의 중간값
+// 채널 1곳당 유튜브 사용량 2 (playlistItems 1 + videos 1)
+// ─────────────────────────────────────────────
+const RADAR_KEY = "gb_radar";
+const median = arr => { const a=[...arr].sort((x,y)=>x-y); const m=Math.floor(a.length/2); return a.length? (a.length%2?a[m]:(a[m-1]+a[m])/2) : 0; };
+const norm = t => (t||"").replace(/[\s:·.,!?'"#\-~()[\]]/g,"").toLowerCase();
+
+const RadarTab = ({ apiKey, refChannels, saveRefChannels, cards, onSeatCheck, onOpenSettings, onGoChannels }) => {
+  const [data, setData] = useState(()=>{ try { return JSON.parse(localStorage.getItem(RADAR_KEY)||"null"); } catch { return null; } });
+  const [busy, setBusy] = useState(false);
+  const [prog, setProg] = useState("");
+  const [err, setErr] = useState("");
+  const [view, setView] = useState("work");
+  const [days, setDays] = useState(30);
+  const [minMult, setMinMult] = useState(3);
+  const [works, setWorks] = useState(()=>{ try { return JSON.parse(localStorage.getItem("gukbap_list")||"[]"); } catch { return []; } });
+
+  useEffect(()=>{
+    if (works.length) return;
+    fetch(`https://raw.githubusercontent.com/100hoone/zeroclip/main/gukbap.json?t=${Date.now()}`).then(r=>r.json()).then(d=>{ if(Array.isArray(d)) setWorks(d); }).catch(()=>{});
+  },[works.length]);
+
+  // 드라마/영화 채널: 등록할 때 고른 카테고리, 없으면 그 채널 카드들 중 가장 많은 카테고리
+  const dramaChannels = useMemo(()=>refChannels.filter(ch=>{
+    if (ch.category && ch.category!=="전체") return ch.category==="드라마/영화";
+    const cnt = {}; cards.filter(c=>c.channel===ch.name).forEach(c=>{ cnt[c.mainCat]=(cnt[c.mainCat]||0)+1; });
+    const top = Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0]?.[0];
+    return top==="드라마/영화";
+  }),[refChannels,cards]);
+
+  const run = async () => {
+    if (!apiKey||!apiKey.startsWith("AIza")) { setErr("nokey"); return; }
+    setBusy(true); setErr("");
+    const hits = []; let done = 0; let updated = [...refChannels]; let quota = false;
+    for (const ch of dramaChannels) {
+      setProg(`${++done}/${dramaChannels.length} · ${ch.name||""}`);
+      try {
+        let id = ch.id;
+        if (!id && ch.url) { id = await resolveChannelId(ch.url, apiKey); if (id) updated = updated.map(r=>r.url===ch.url?{...r,id}:r); }
+        if (!id) continue;
+        const ids = await fetchRecentVideoIds(id, 50, apiKey);
+        if (!ids.length) continue;
+        const vr = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&id=${ids.join(",")}&key=${apiKey}`);
+        const vd = await vr.json();
+        if (vd.error) { if (vd.error.errors?.[0]?.reason==="quotaExceeded") { quota=true; break; } continue; }
+        const vids = (vd.items||[]).map(v=>({
+          id:v.id, title:v.snippet.title, tags:(v.snippet.tags||[]).join(" "), channel:v.snippet.channelTitle,
+          thumb:v.snippet.thumbnails?.medium?.url||"", views:parseInt(v.statistics?.viewCount||0),
+          days:Math.max(0,Math.floor((Date.now()-new Date(v.snippet.publishedAt))/86400000)),
+        }));
+        const med = median(vids.map(v=>v.views).filter(Boolean));
+        if (!med) continue;
+        vids.forEach(v=>{ if (v.days<=30) hits.push({...v, mult:+(v.views/med).toFixed(1), med}); });
+      } catch(e) { if (/quota/i.test(e.message)) { quota=true; break; } }
+    }
+    if (updated.some((r,i)=>r.id!==refChannels[i]?.id)) saveRefChannels(updated);
+    const next = { at:new Date().toISOString(), channels:dramaChannels.length, hits };
+    setData(next); try { localStorage.setItem(RADAR_KEY, JSON.stringify(next)); } catch {}
+    if (quota) setErr("quota");
+    setBusy(false); setProg("");
+  };
+
+  // 작품 찾기: 제목·태그에 국밥리스트 작품명이 들어 있으면 그 작품 (긴 이름 먼저)
+  const workIndex = useMemo(()=>works.map(w=>({ w, key:norm(searchName(w.title)) })).filter(x=>x.key.length>=2).sort((a,b)=>b.key.length-a.key.length),[works]);
+  const findWork = v => { const t = norm(v.title+" "+v.tags); return workIndex.find(x=>t.includes(x.key))?.w || null; };
+
+  const list = (data?.hits||[]).filter(h=>h.days<=days && h.mult>=minMult).map(h=>({...h, work:findWork(h)})).sort((a,b)=>b.mult-a.mult);
+  const groups = useMemo(()=>{
+    const m = new Map();
+    list.forEach(h=>{
+      const k = h.work ? "w:"+h.work.title : "v:"+h.id;
+      if (!m.has(k)) m.set(k,{ key:k, work:h.work, hits:[] });
+      m.get(k).hits.push(h);
+    });
+    return [...m.values()].map(g=>({...g, top:g.hits[0], chs:[...new Set(g.hits.map(h=>h.channel))], newest:Math.min(...g.hits.map(h=>h.days))})).sort((a,b)=>b.top.mult-a.top.mult);
+  // eslint-disable-next-line
+  },[data,days,minMult,works]);
+
+  const seg = (on) => `h-10 px-3.5 text-sm font-bold rounded-[10px] border transition-colors ${on?"bg-gray-900 border-gray-900 text-white":"bg-white border-gray-200 text-gray-700 hover:border-gray-400"}`;
+  const multCls = m => m>=10?"text-red-600":m>=5?"text-orange-700":"text-gray-900";
+  const Fresh = ({d}) => d<7 ? <span className="ml-1.5 text-xs font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 whitespace-nowrap">집계 중</span> : null;
+
+  return (
+    <main className="max-w-7xl mx-auto px-4 py-7">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-[28px] font-extrabold tracking-tight text-gray-900 leading-tight">발굴 레이더</h1>
+          <p className="text-sm text-gray-500 mt-1">드라마/영화로 등록한 채널 {dramaChannels.length}곳에서 평소보다 유독 튄 영상만 모았어요.{data?.at?` 마지막 확인 ${calcDaysAgoText(data.at)}`:""}</p>
+        </div>
+        <button onClick={run} disabled={busy||dramaChannels.length===0} className="h-10 px-4 rounded-[10px] bg-gray-900 text-white text-sm font-bold hover:bg-black disabled:opacity-50 flex items-center gap-2">
+          {busy&&<span className="w-3 h-3 rounded-full border-2 border-white/40 border-t-white animate-spin"/>}
+          {busy?`확인 중 ${prog}`:"지금 업데이트"}
+        </button>
+      </div>
+
+      {err==="nokey"&&<div className="mt-4 bg-white border border-red-200 rounded-xl p-4 text-sm">유튜브 API 키가 필요해요. <button onClick={onOpenSettings} className="font-bold text-orange-700 hover:underline">설정에서 연결하기</button></div>}
+      {err==="quota"&&<div className="mt-4 bg-white border border-red-200 rounded-xl p-4 text-sm">오늘 유튜브 무료 사용량을 다 써서 일부 채널만 확인했어요. 매일 오후 4~5시(한국 시간)에 초기화돼요.</div>}
+
+      {dramaChannels.length===0 ? (
+        <div className="mt-5 bg-white border border-gray-200 rounded-xl p-8 text-center">
+          <p className="font-bold text-gray-900">드라마/영화 카테고리로 등록한 레퍼런스 채널이 없어요</p>
+          <p className="text-sm text-gray-500 mt-1">채널을 추가할 때 카테고리를 드라마/영화로 고르면 레이더에 들어와요.</p>
+          <button onClick={onGoChannels} className="mt-4 h-10 px-4 rounded-[10px] text-sm font-bold" style={{background:OR,color:"#111"}}>레퍼런스 채널로 가기</button>
+        </div>
+      ) : !data ? (
+        <div className="mt-5 bg-white border border-gray-200 rounded-xl p-8 text-center">
+          <p className="font-bold text-gray-900">아직 확인한 적이 없어요</p>
+          <p className="text-sm text-gray-500 mt-1">지금 업데이트를 누르면 채널마다 최근 50개 영상을 보고 튄 영상을 찾아요. 채널 1곳에 유튜브 사용량 2만 써요.</p>
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2 mt-5 mb-4">
+            <button className={seg(view==="work")} onClick={()=>setView("work")} aria-pressed={view==="work"}>작품별로 묶기</button>
+            <button className={seg(view==="video")} onClick={()=>setView("video")} aria-pressed={view==="video"}>영상별로 보기</button>
+            <span aria-hidden="true" className="w-px h-6 bg-gray-200 mx-1"/>
+            <label htmlFor="rd-days" className="sr-only">기간</label>
+            <select id="rd-days" value={days} onChange={e=>setDays(+e.target.value)} className={FBTN+" appearance-none pr-8 bg-no-repeat"} style={{backgroundImage:"url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%230B1220' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E\")",backgroundPosition:"right 12px center"}}>
+              <option value={7}>최근 7일</option><option value={14}>최근 14일</option><option value={30}>최근 30일</option>
+            </select>
+            <label htmlFor="rd-mult" className="sr-only">배수 기준</label>
+            <select id="rd-mult" value={minMult} onChange={e=>setMinMult(+e.target.value)} className={FBTN+" appearance-none pr-8 bg-no-repeat"} style={{backgroundImage:"url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%230B1220' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E\")",backgroundPosition:"right 12px center"}}>
+              <option value={2}>2배 이상</option><option value={3}>3배 이상</option><option value={5}>5배 이상</option><option value={10}>10배 이상</option>
+            </select>
+            <span className="text-xs text-gray-500 tabular-nums">{view==="work"?`${groups.length}개 작품`:`${list.length}개 영상`}</span>
+          </div>
+
+          <section className="bg-white border border-gray-200 rounded-xl overflow-x-auto">
+            {list.length===0 ? <p className="text-sm text-gray-500 p-8 text-center">조건에 맞는 영상이 없어요. 배수 기준을 낮춰보세요.</p>
+            : view==="work" ? (
+              <table className="w-full text-sm min-w-[760px]">
+                <thead><tr className="text-left text-xs text-gray-500 border-b border-gray-200">
+                  <th className="py-2.5 pl-4 font-bold">작품</th><th className="py-2.5 font-bold">튄 채널</th><th className="py-2.5 font-bold text-right">최고 배수</th><th className="py-2.5 font-bold text-right">최근 영상</th><th className="py-2.5 pr-4"></th>
+                </tr></thead>
+                <tbody>{groups.map(g=>(
+                  <tr key={g.key} className="border-b border-gray-100 last:border-0 align-middle">
+                    <td className="py-3 pl-4 pr-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {g.work
+                          ? <div className="w-10 flex-shrink-0 rounded bg-gray-700 overflow-hidden" style={{aspectRatio:"2/3"}}>{g.work.thumbnail&&<img src={g.work.thumbnail} alt="" className="w-full h-full object-cover" onError={e=>{e.currentTarget.style.display="none";}}/>}</div>
+                          : <a href={`https://www.youtube.com/shorts/${g.top.id}`} target="_blank" rel="noopener noreferrer" className="w-10 flex-shrink-0 rounded bg-gray-700 overflow-hidden" style={{aspectRatio:"2/3"}}>{g.top.thumb&&<img src={g.top.thumb} alt="" className="w-full h-full object-cover" onError={e=>{e.currentTarget.style.display="none";}}/>}</a>}
+                        <div className="min-w-0">
+                          {g.work ? <>
+                            <p className="font-bold text-gray-900">{g.work.title}</p>
+                            <p className="text-xs text-gray-500 leading-snug">{[g.work.producer&&`제작 ${g.work.producer}`, g.work.distributor&&`배급 ${g.work.distributor}`].filter(Boolean).join(" · ")}</p>
+                            <span className={`inline-block mt-1 text-xs font-bold px-1.5 py-0.5 rounded ${SAFETY_STYLE[g.work.safety]||SAFETY_STYLE["안전"]}`}>{SAFETY_LABEL[g.work.safety]||g.work.safety}</span>
+                          </> : <>
+                            <p className="font-bold text-gray-900">작품 미확인</p>
+                            <a href={`https://www.youtube.com/shorts/${g.top.id}`} target="_blank" rel="noopener noreferrer" className="text-xs text-gray-500 hover:underline line-clamp-2">{g.top.title}</a>
+                          </>}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-3 pr-3 whitespace-nowrap"><span className="font-bold text-gray-900">{g.top.channel}</span>{g.chs.length>1&&<span className="text-gray-500"> 외 {g.chs.length-1}곳</span>}</td>
+                    <td className={`py-3 pr-3 text-right font-extrabold text-lg tabular-nums whitespace-nowrap ${multCls(g.top.mult)}`}>×{g.top.mult}</td>
+                    <td className="py-3 pr-3 text-right whitespace-nowrap tabular-nums text-gray-700">{g.newest===0?"오늘":`${g.newest}일 전`}<Fresh d={g.newest}/></td>
+                    <td className="py-3 pr-4 text-right">{g.work
+                      ? <button onClick={()=>onSeatCheck(g.work.title)} className="h-9 px-3 rounded-lg border border-gray-200 text-sm font-bold hover:border-gray-400 whitespace-nowrap">자리 체크</button>
+                      : <a href={`https://www.youtube.com/shorts/${g.top.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center h-9 px-3 rounded-lg border border-gray-200 text-sm font-bold hover:border-gray-400 whitespace-nowrap">영상 보기</a>}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            ) : (
+              <table className="w-full text-sm min-w-[760px]">
+                <thead><tr className="text-left text-xs text-gray-500 border-b border-gray-200">
+                  <th className="py-2.5 pl-4 font-bold" colSpan={2}>영상</th><th className="py-2.5 font-bold">작품</th><th className="py-2.5 font-bold text-right">배수</th><th className="py-2.5 font-bold text-right">조회수</th><th className="py-2.5 pr-4 font-bold text-right">올린 지</th>
+                </tr></thead>
+                <tbody>{list.map(h=>(
+                  <tr key={h.id} className="border-b border-gray-100 last:border-0">
+                    <td className="py-2.5 pl-4 w-24"><a href={`https://www.youtube.com/shorts/${h.id}`} target="_blank" rel="noopener noreferrer"><img src={h.thumb} alt="" className="w-20 h-12 object-cover rounded-md bg-gray-200"/></a></td>
+                    <td className="py-2.5 pr-3"><a href={`https://www.youtube.com/shorts/${h.id}`} target="_blank" rel="noopener noreferrer" className="font-bold text-gray-900 hover:underline line-clamp-1">{h.title}</a><span className="text-xs text-gray-500">{h.channel}</span></td>
+                    <td className="py-2.5 pr-3 whitespace-nowrap">{h.work?h.work.title:<span className="text-gray-400">미확인</span>}</td>
+                    <td className={`py-2.5 pr-3 text-right font-extrabold tabular-nums ${multCls(h.mult)}`}>×{h.mult}</td>
+                    <td className="py-2.5 pr-3 text-right tabular-nums whitespace-nowrap">{fmtViews(h.views)}</td>
+                    <td className="py-2.5 pr-4 text-right tabular-nums whitespace-nowrap">{h.days===0?"오늘":`${h.days}일 전`}<Fresh d={h.days}/></td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            )}
+          </section>
+          <p className="text-xs text-gray-500 mt-3">배수 = 그 영상 조회수 ÷ 채널 최근 50개 영상 조회수의 중간값. 올린 지 7일이 안 된 영상은 아직 오르는 중이라 "집계 중"으로 표시해요. 작품은 영상 제목·태그에 국밥리스트 작품명이 있으면 찾아요.</p>
+        </>
       )}
     </main>
   );
@@ -3318,6 +3548,7 @@ export default function ZeroClip() {
 
   const NAV = [
     {key:"gallery",  label:"홈"},
+    {key:"radar",    label:"발굴 레이더"},
     {key:"gukbap",   label:"국밥리스트"},
     {key:"seat",     label:"자리 체크"},
     {key:"analysis", label:"분석·대본"},
@@ -3349,6 +3580,9 @@ export default function ZeroClip() {
       {/* ── 탭 콘텐츠 ── */}
       {tab==="gukbap" ? (
         <GukbapTab onSeatCheck={t=>{ setSeatQ(searchName(t)); setTab("seat"); }}/>
+      ) : tab==="radar" ? (
+        <RadarTab apiKey={apiKey} refChannels={refChannels} saveRefChannels={saveRefChannels} cards={cards}
+          onSeatCheck={t=>{ setSeatQ(searchName(t)); setTab("seat"); }} onOpenSettings={()=>setShowSettings(true)} onGoChannels={()=>setTab("channels")}/>
       ) : tab==="seat" ? (
         <SeatCheckTab apiKey={apiKey} query={seatQ} setQuery={setSeatQ} onOpenSettings={()=>setShowSettings(true)}/>
       ) : tab==="analysis" ? (
