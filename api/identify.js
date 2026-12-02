@@ -71,7 +71,11 @@ export default async function handler(req, res) {
         const html = await r.text();
         const titles = [];
         const re = /"videoAttributeViewModel":\{.*?"title":"((?:[^"\\]|\\.)*)"/g;
-        let m; while ((m = re.exec(html)) && titles.length < 3) titles.push(JSON.parse('"' + m[1] + '"'));
+        // 작품 카드만: 부제에 연도나 드라마·영화가 있는 것 (인물 카드는 제외)
+        let m; while ((m = re.exec(html)) && titles.length < 3) {
+          const sub = (html.slice(m.index, m.index + 1500).match(/"subtitle":"((?:[^"\\]|\\.)*)"/) || [])[1] || '';
+          if (/드라마|영화|TV|시리즈|Series|Movie|Film|(19|20)\d\d/i.test(sub) && !/배우|인물|Actor|Person/i.test(sub)) titles.push(JSON.parse('"' + m[1] + '"'));
+        }
         return { id: x.id, work: clean(titles[0]), why: titles[0] ? '유튜브 프로그램 정보' : '' };
       } catch { return { id: x.id, work: null, why: '' }; }
     }));

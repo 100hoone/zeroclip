@@ -1617,7 +1617,7 @@ const norm = t => (t||"").replace(/[\s:·.,!?'"#\-~()[\]]/g,"").toLowerCase();
 
 const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSeatCheck, onOpenSettings, onGoChannels }) => {
   // 작품 인식 결과: { 영상ID: { w:작품명|null, s:1(썸네일·메타 확인) | 3(영상 내용까지 확인) } }
-  const [ident, setIdent] = useState(()=>{ try { return JSON.parse(localStorage.getItem("gb_ident3")||"{}"); } catch { return {}; } });
+  const [ident, setIdent] = useState(()=>{ try { return JSON.parse(localStorage.getItem("gb_ident4")||"{}"); } catch { return {}; } });
   const identRef = useRef(ident);
   const [idBusy, setIdBusy] = useState(false);
   const [idMsg, setIdMsg] = useState("");
@@ -1702,7 +1702,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
     if (matchList(name)) return { w:name };
     const v = ver[name];
     if (v) return { w:v.title, poster:v.poster, kind:v.kind, year:v.year };
-    return trusted ? { w:name } : null; // 유튜브가 붙인 정보는 TMDB에 없어도 믿고, AI·설명란 추측은 버림
+    return null; // TMDB에 없는 작품이면 미확인으로 둠
   };
 
   const list = (data?.hits||[]).filter(h=>h.days<=days && h.mult>=minMult).map(h=>({...h, work:findWork(h)})).sort((a,b)=>b.mult-a.mult);
@@ -1719,7 +1719,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
   const trends = useTrends(list.map(h=>h.id));
   const unknownAll = (data?.hits||[]).filter(h=>h.mult>=2).map(h=>({...h, work:findWork(h)})).filter(h=>!h.work);
   const unknown = list.filter(h=>!h.work && ((ident[h.id]?.s||0)<3 || !ident[h.id]?.p));
-  const saveIdent = next => { identRef.current = next; setIdent(next); try { localStorage.setItem("gb_ident3", JSON.stringify(next)); } catch {} };
+  const saveIdent = next => { identRef.current = next; setIdent(next); try { localStorage.setItem("gb_ident4", JSON.stringify(next)); } catch {} };
   const callId = async (mode, items) => {
     const r = await fetch("/api/identify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ key:geminiKey, mode, items:items.map(h=>({id:h.id,title:h.title,desc:h.desc||"",tags:h.tags||""})), works:works.map(w=>searchName(w.title)) })});
     const d = await r.json(); if (!r.ok) throw new Error(d.error||"실패"); return d.results||[];
@@ -1740,7 +1740,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
         const ver = await verifyNames(chunk.flatMap(h=>[pg[h.id], descWork(h.desc)]));
         const next = { ...identRef.current };
         chunk.forEach(h=>{
-          const got = settle(pg[h.id], ver, true) || settle(descWork(h.desc), ver, false);
+          const got = settle(pg[h.id], ver, false) || settle(descWork(h.desc), ver, false);
           const prev = next[h.id]||{};
           next[h.id] = got ? { ...got, s:3, p:true, src:pg[h.id]?"유튜브 정보":"설명란" } : { ...prev, w:prev.w||null, s:prev.s||0, p:true };
           if (got) found++;
