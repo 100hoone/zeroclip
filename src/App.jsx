@@ -3637,7 +3637,7 @@ export default function ZeroClip() {
                   {autoSyncing?"업데이트 중...":"새 영상 업데이트"}
                 </button>
               )}
-              <button onClick={()=>setShowVideoAdd(true)} className="h-10 px-4 rounded-[10px] bg-gray-900 text-white text-sm font-bold hover:bg-black">영상 추가</button>
+              <button onClick={()=>setShowChannelFetch(true)} className="h-10 px-4 rounded-[10px] bg-gray-900 text-white text-sm font-bold hover:bg-black">채널 추가</button>
             </div>
           </div>
 
