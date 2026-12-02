@@ -1,5 +1,5 @@
 // 오픈런: 앞으로 120일 안에 공개되는 한국 OTT 오리지널 드라마 (TMDB). CDN에 12시간 캐시
-const NETWORKS = { 213: '넷플릭스', 2739: '디즈니+', 5169: '쿠팡플레이', 3357: '웨이브' };
+const NETWORKS = { 213: '넷플릭스', 2739: '디즈니+', 5169: '쿠팡플레이' };
 const SKIP_GENRES = '10764,10767,99,10763,10762,16'; // 리얼리티, 토크, 다큐, 뉴스, 키즈, 애니
 const OTT_NAMES = /^(Netflix|Disney\+|Coupang Play|wavve|TVING|watcha)$/i;
 const BAD = /Next Entertainment|Studio & New|Studio&New|Music & New|Cine ?Q|Bravo ?& ?New|Contents Panda|KT ?alpha|Engine Visual|New ?Point|Studio S\b|Monster Union|Seoul Broadcasting|SBS|KBS|MBC|Munhwa|Korean Broadcasting/i;
