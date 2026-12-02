@@ -45,7 +45,7 @@ export default async function handler(req, res) {
       });
     }
     items.sort((a, b) => a.date.localeCompare(b.date));
-    res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=43200, stale-while-revalidate=86400');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=43200, stale-while-revalidate=86400');
     return res.status(200).json({ today, items });
   } catch (e) {
     return res.status(500).json({ error: e.message });

@@ -1523,7 +1523,7 @@ const OpenRunStrip = ({ onSeatCheck }) => {
   const [items, setItems] = useState(null);
   const [failed, setFailed] = useState(false);
   useEffect(()=>{
-    fetch("/api/upcoming").then(r=>r.json()).then(d=>{ if (d.items) setItems(d.items); else setFailed(true); }).catch(()=>setFailed(true));
+    fetch("/api/upcoming?v=3").then(r=>r.json()).then(d=>{ if (d.items) setItems(d.items); else setFailed(true); }).catch(()=>setFailed(true));
   },[]);
   const dday = date => { const kst=new Date(Date.now()+9*3600000).toISOString().slice(0,10); const n=Math.round((new Date(date)-new Date(kst))/86400000); return n<=0?"오늘 공개":`D-${n}`; };
   return (
