@@ -1792,8 +1792,8 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
     } catch(e) { setIdMsg(e.message); }
     setIdBusy(false);
   };
-  // 업데이트가 끝나면(또는 레이더를 열었을 때 못 찾은 영상이 있으면) 자동으로 작품 찾기
-  const lastAuto = useRef("");
+  // "지금 업데이트"를 눌러 새로 확인했을 때만 자동으로 작품 찾기 (새로고침·화면 이동으로는 실행하지 않음)
+  const lastAuto = useRef(data?.at||"");
   useEffect(()=>{
     if (!data?.at || busy || idBusy || lastAuto.current===data.at || !works.length) return;
     lastAuto.current = data.at;
