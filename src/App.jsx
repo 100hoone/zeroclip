@@ -1532,6 +1532,41 @@ const GukbapTab = ({ onSeatCheck }) => {
 };
 
 // ─────────────────────────────────────────────
+// 조회수 추이 (서버가 매일 기록)
+// ─────────────────────────────────────────────
+const trackIds = ids => { const v=[...new Set(ids)].filter(Boolean).slice(0,300); if(!v.length) return Promise.resolve(); return fetch("/api/views",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids:v})}).catch(()=>{}); };
+const useTrends = (ids, tick=0) => {
+  const [state, setState] = useState({ enabled:null, series:{} });
+  const key = [...new Set(ids)].slice(0,200).join(",");
+  useEffect(()=>{
+    if (!key) return;
+    let off=false;
+    fetch(`/api/views?ids=${key}`).then(r=>r.json()).then(d=>{ if(!off) setState({ enabled:d.enabled!==false, series:d.series||{} }); }).catch(()=>{});
+    return ()=>{ off=true; };
+  },[key,tick]);
+  return state;
+};
+const trendKind = pts => {
+  if (!pts || pts.length<3) return { label: pts&&pts.length ? `기록 중 · ${pts.length}일째` : "기록 시작", cls:"text-gray-400", color:"#9CA3AF" };
+  const v = pts.map(p=>p[1]); const steps = v.slice(1).map((x,i)=>Math.max(0,x-v[i]));
+  const avg = steps.reduce((a,b)=>a+b,0)/steps.length; const last = steps[steps.length-1];
+  const r = avg>0 ? last/avg : 0;
+  return r>0.8 ? { label:"오르는 중", cls:"text-red-600", color:"#DC2626" } : r>0.25 ? { label:"둔화", cls:"text-amber-600", color:"#D97706" } : { label:"멈춤", cls:"text-gray-500", color:"#6B7280" };
+};
+const Spark = ({ pts }) => {
+  const k = trendKind(pts);
+  if (!pts || pts.length<2) return <span className={`text-xs font-bold whitespace-nowrap ${k.cls}`}>{k.label}</span>;
+  const v = pts.map(p=>p[1]); const mn=Math.min(...v), mx=Math.max(...v), W=56, H=18;
+  const d = v.map((x,i)=>`${(i/(v.length-1)*W).toFixed(1)},${(H-1-(mx===mn?0.5:(x-mn)/(mx-mn))*(H-2)).toFixed(1)}`).join(" ");
+  return (
+    <span className="inline-flex items-center gap-2 whitespace-nowrap" title={pts.map(p=>`${p[0].slice(5)} ${fmtViews(p[1])}`).join("\n")}>
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true"><polyline points={d} fill="none" stroke={k.color} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round"/></svg>
+      <span className={`text-xs font-bold ${k.cls}`}>{k.label}</span>
+    </span>
+  );
+};
+
+// ─────────────────────────────────────────────
 // 오픈런: 곧 공개되는 OTT 오리지널 (TMDB, 서버에서 12시간 캐시)
 // ─────────────────────────────────────────────
 const OpenRunStrip = ({ onSeatCheck }) => {
@@ -1580,7 +1615,10 @@ const RADAR_KEY = "gb_radar";
 const median = arr => { const a=[...arr].sort((x,y)=>x-y); const m=Math.floor(a.length/2); return a.length? (a.length%2?a[m]:(a[m-1]+a[m])/2) : 0; };
 const norm = t => (t||"").replace(/[\s:·.,!?'"#\-~()[\]]/g,"").toLowerCase();
 
-const RadarTab = ({ apiKey, refChannels, saveRefChannels, cards, onSeatCheck, onOpenSettings, onGoChannels }) => {
+const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSeatCheck, onOpenSettings, onGoChannels }) => {
+  const [ident, setIdent] = useState(()=>{ try { return JSON.parse(localStorage.getItem("gb_ident")||"{}"); } catch { return {}; } });
+  const [idBusy, setIdBusy] = useState(false);
+  const [idMsg, setIdMsg] = useState("");
   const [data, setData] = useState(()=>{ try { return JSON.parse(localStorage.getItem(RADAR_KEY)||"null"); } catch { return null; } });
   const [busy, setBusy] = useState(false);
   const [prog, setProg] = useState("");
@@ -1630,6 +1668,7 @@ const RadarTab = ({ apiKey, refChannels, saveRefChannels, cards, onSeatCheck, on
     }
     if (updated.some((r,i)=>r.id!==refChannels[i]?.id)) saveRefChannels(updated);
     const next = { at:new Date().toISOString(), channels:dramaChannels.length, hits };
+    trackIds(hits.filter(h=>h.mult>=2).sort((a,b)=>b.mult-a.mult).map(h=>h.id));
     setData(next); try { localStorage.setItem(RADAR_KEY, JSON.stringify(next)); } catch {}
     if (quota) setErr("quota");
     setBusy(false); setProg("");
@@ -1637,7 +1676,13 @@ const RadarTab = ({ apiKey, refChannels, saveRefChannels, cards, onSeatCheck, on
 
   // 작품 찾기: 제목·태그에 국밥리스트 작품명이 들어 있으면 그 작품 (긴 이름 먼저)
   const workIndex = useMemo(()=>works.map(w=>({ w, key:norm(searchName(w.title)) })).filter(x=>x.key.length>=2).sort((a,b)=>b.key.length-a.key.length),[works]);
-  const findWork = v => { const t = norm(v.title+" "+v.tags); return workIndex.find(x=>t.includes(x.key))?.w || null; };
+  const findWork = v => {
+    const t = norm(v.title+" "+v.tags); const w = workIndex.find(x=>t.includes(x.key))?.w;
+    if (w) return w;
+    const ai = ident[v.id]; if (!ai) return null;
+    const k = norm(searchName(ai)); const hit = workIndex.find(x=>x.key===k||k.includes(x.key)||x.key.includes(k));
+    return hit ? { ...hit.w, ai:true } : { title:ai, ai:true, external:true };
+  };
 
   const list = (data?.hits||[]).filter(h=>h.days<=days && h.mult>=minMult).map(h=>({...h, work:findWork(h)})).sort((a,b)=>b.mult-a.mult);
   const groups = useMemo(()=>{
@@ -1649,7 +1694,25 @@ const RadarTab = ({ apiKey, refChannels, saveRefChannels, cards, onSeatCheck, on
     });
     return [...m.values()].map(g=>({...g, top:g.hits[0], chs:[...new Set(g.hits.map(h=>h.channel))], newest:Math.min(...g.hits.map(h=>h.days))})).sort((a,b)=>b.top.mult-a.top.mult);
   // eslint-disable-next-line
-  },[data,days,minMult,works]);
+  },[data,days,minMult,works,ident]);
+  const trends = useTrends(list.map(h=>h.id));
+  const unknown = list.filter(h=>!h.work && ident[h.id]===undefined);
+  const identify = async () => {
+    if (!isValidGeminiKey(geminiKey)) { setIdMsg("Gemini 키가 필요해요. 설정에서 넣어주세요."); return; }
+    setIdBusy(true); setIdMsg("");
+    try {
+      const batch = unknown.slice(0,12);
+      const r = await fetch("/api/identify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ key:geminiKey, items:batch.map(h=>({id:h.id,title:h.title})), works:works.map(w=>searchName(w.title)) })});
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error||"실패");
+      const next = { ...ident }; batch.forEach(h=>{ next[h.id] = null; });
+      (d.results||[]).forEach(o=>{ next[o.id] = o.work||null; });
+      setIdent(next); try { localStorage.setItem("gb_ident", JSON.stringify(next)); } catch {}
+      const found = (d.results||[]).filter(o=>o.work).length;
+      setIdMsg(`${batch.length}개 중 ${found}개 작품을 찾았어요.${unknown.length>12?" 남은 영상은 한 번 더 눌러주세요.":""}`);
+    } catch(e) { setIdMsg(e.message); }
+    setIdBusy(false);
+  };
 
   const seg = (on) => `h-10 px-3.5 text-sm font-bold rounded-[10px] border transition-colors ${on?"bg-gray-900 border-gray-900 text-white":"bg-white border-gray-200 text-gray-700 hover:border-gray-400"}`;
   const multCls = m => m>=10?"text-red-600":m>=5?"text-orange-700":"text-gray-900";
@@ -1697,14 +1760,22 @@ const RadarTab = ({ apiKey, refChannels, saveRefChannels, cards, onSeatCheck, on
               <option value={2}>2배 이상</option><option value={3}>3배 이상</option><option value={5}>5배 이상</option><option value={10}>10배 이상</option>
             </select>
             <span className="text-xs text-gray-500 tabular-nums">{view==="work"?`${groups.length}개 작품`:`${list.length}개 영상`}</span>
+            <div className="flex-1"/>
+            {unknown.length>0&&(
+              <button onClick={identify} disabled={idBusy} className={FBTN+" disabled:opacity-50"} title="썸네일 하단 작품 로고·배우 얼굴로 작품을 찾아요 (Gemini)">
+                {idBusy&&<span className="w-3 h-3 rounded-full border-2 border-gray-300 border-t-gray-900 animate-spin"/>}
+                {idBusy?"작품 찾는 중...":`미확인 ${unknown.length}개 AI로 작품 찾기`}
+              </button>
+            )}
           </div>
+          {idMsg&&<p className="text-sm text-gray-700 bg-white border border-gray-200 rounded-[10px] px-3.5 py-2.5 mb-3">{idMsg}</p>}
 
           <section className="bg-white border border-gray-200 rounded-xl overflow-x-auto">
             {list.length===0 ? <p className="text-sm text-gray-500 p-8 text-center">조건에 맞는 영상이 없어요. 배수 기준을 낮춰보세요.</p>
             : view==="work" ? (
               <table className="w-full text-sm min-w-[760px]">
                 <thead><tr className="text-left text-xs text-gray-500 border-b border-gray-200">
-                  <th className="py-2.5 pl-4 font-bold">작품</th><th className="py-2.5 font-bold">튄 채널</th><th className="py-2.5 font-bold text-right">최고 배수</th><th className="py-2.5 font-bold text-right">최근 영상</th><th className="py-2.5 pr-4"></th>
+                  <th className="py-2.5 pl-4 font-bold">작품</th><th className="py-2.5 font-bold">튄 채널</th><th className="py-2.5 font-bold text-right">최고 배수</th><th className="py-2.5 font-bold text-right">최근 영상</th><th className="py-2.5 pl-6 font-bold">추이</th><th className="py-2.5 pr-4"></th>
                 </tr></thead>
                 <tbody>{groups.map(g=>(
                   <tr key={g.key} className="border-b border-gray-100 last:border-0 align-middle">
@@ -1716,8 +1787,11 @@ const RadarTab = ({ apiKey, refChannels, saveRefChannels, cards, onSeatCheck, on
                         <div className="min-w-0">
                           {g.work ? <>
                             <p className="font-bold text-gray-900">{g.work.title}</p>
-                            <p className="text-xs text-gray-500 leading-snug">{[g.work.producer&&`제작 ${g.work.producer}`, g.work.distributor&&`배급 ${g.work.distributor}`].filter(Boolean).join(" · ")}</p>
-                            <span className={`inline-block mt-1 text-xs font-bold px-1.5 py-0.5 rounded ${SAFETY_STYLE[g.work.safety]||SAFETY_STYLE["안전"]}`}>{SAFETY_LABEL[g.work.safety]||g.work.safety}</span>
+                            <p className="text-xs text-gray-500 leading-snug">{g.work.external?"제작·배급 정보 없음":[g.work.producer&&`제작 ${g.work.producer}`, g.work.distributor&&`배급 ${g.work.distributor}`].filter(Boolean).join(" · ")}</p>
+                            <span className="inline-flex gap-1 mt-1">
+                              {!g.work.external&&<span className={`text-xs font-bold px-1.5 py-0.5 rounded ${SAFETY_STYLE[g.work.safety]||SAFETY_STYLE["안전"]}`}>{SAFETY_LABEL[g.work.safety]||g.work.safety}</span>}
+                              {g.work.ai&&<span className="text-xs font-bold px-1.5 py-0.5 rounded bg-violet-50 text-violet-700">AI로 찾음</span>}
+                            </span>
                           </> : <>
                             <p className="font-bold text-gray-900">작품 미확인</p>
                             <a href={`https://www.youtube.com/shorts/${g.top.id}`} target="_blank" rel="noopener noreferrer" className="text-xs text-gray-500 hover:underline line-clamp-2">{g.top.title}</a>
@@ -1728,6 +1802,7 @@ const RadarTab = ({ apiKey, refChannels, saveRefChannels, cards, onSeatCheck, on
                     <td className="py-3 pr-3 whitespace-nowrap"><span className="font-bold text-gray-900">{g.top.channel}</span>{g.chs.length>1&&<span className="text-gray-500"> 외 {g.chs.length-1}곳</span>}</td>
                     <td className={`py-3 pr-3 text-right font-extrabold text-lg tabular-nums whitespace-nowrap ${multCls(g.top.mult)}`}>×{g.top.mult}</td>
                     <td className="py-3 pr-3 text-right whitespace-nowrap tabular-nums text-gray-700">{g.newest===0?"오늘":`${g.newest}일 전`}<Fresh d={g.newest}/></td>
+                    <td className="py-3 pl-6 pr-3">{trends.enabled===false?<span className="text-xs text-gray-400">준비 중</span>:<Spark pts={trends.series[g.top.id]}/>}</td>
                     <td className="py-3 pr-4 text-right">{g.work
                       ? <button onClick={()=>onSeatCheck(g.work.title)} className="h-9 px-3 rounded-lg border border-gray-200 text-sm font-bold hover:border-gray-400 whitespace-nowrap">자리 체크</button>
                       : <a href={`https://www.youtube.com/shorts/${g.top.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center h-9 px-3 rounded-lg border border-gray-200 text-sm font-bold hover:border-gray-400 whitespace-nowrap">영상 보기</a>}</td>
@@ -1737,22 +1812,23 @@ const RadarTab = ({ apiKey, refChannels, saveRefChannels, cards, onSeatCheck, on
             ) : (
               <table className="w-full text-sm min-w-[760px]">
                 <thead><tr className="text-left text-xs text-gray-500 border-b border-gray-200">
-                  <th className="py-2.5 pl-4 font-bold" colSpan={2}>영상</th><th className="py-2.5 font-bold">작품</th><th className="py-2.5 font-bold text-right">배수</th><th className="py-2.5 font-bold text-right">조회수</th><th className="py-2.5 pr-4 font-bold text-right">올린 지</th>
+                  <th className="py-2.5 pl-4 font-bold" colSpan={2}>영상</th><th className="py-2.5 font-bold">작품</th><th className="py-2.5 font-bold text-right">배수</th><th className="py-2.5 font-bold text-right">조회수</th><th className="py-2.5 pr-3 font-bold text-right">올린 지</th><th className="py-2.5 pl-6 pr-4 font-bold">추이</th>
                 </tr></thead>
                 <tbody>{list.map(h=>(
                   <tr key={h.id} className="border-b border-gray-100 last:border-0">
                     <td className="py-2.5 pl-4 w-24"><a href={`https://www.youtube.com/shorts/${h.id}`} target="_blank" rel="noopener noreferrer"><img src={h.thumb} alt="" className="w-20 h-12 object-cover rounded-md bg-gray-200"/></a></td>
                     <td className="py-2.5 pr-3"><a href={`https://www.youtube.com/shorts/${h.id}`} target="_blank" rel="noopener noreferrer" className="font-bold text-gray-900 hover:underline line-clamp-1">{h.title}</a><span className="text-xs text-gray-500">{h.channel}</span></td>
-                    <td className="py-2.5 pr-3 whitespace-nowrap">{h.work?h.work.title:<span className="text-gray-400">미확인</span>}</td>
+                    <td className="py-2.5 pr-3 whitespace-nowrap">{h.work?<>{h.work.title}{h.work.ai&&<span className="ml-1 text-xs font-bold text-violet-700">AI</span>}</>:<span className="text-gray-400">미확인</span>}</td>
                     <td className={`py-2.5 pr-3 text-right font-extrabold tabular-nums ${multCls(h.mult)}`}>×{h.mult}</td>
                     <td className="py-2.5 pr-3 text-right tabular-nums whitespace-nowrap">{fmtViews(h.views)}</td>
-                    <td className="py-2.5 pr-4 text-right tabular-nums whitespace-nowrap">{h.days===0?"오늘":`${h.days}일 전`}<Fresh d={h.days}/></td>
+                    <td className="py-2.5 pr-3 text-right tabular-nums whitespace-nowrap">{h.days===0?"오늘":`${h.days}일 전`}<Fresh d={h.days}/></td>
+                    <td className="py-2.5 pl-6 pr-4">{trends.enabled===false?<span className="text-xs text-gray-400">준비 중</span>:<Spark pts={trends.series[h.id]}/>}</td>
                   </tr>
                 ))}</tbody>
               </table>
             )}
           </section>
-          <p className="text-xs text-gray-500 mt-3">배수 = 그 영상 조회수 ÷ 채널 최근 50개 영상 조회수의 중간값. 올린 지 7일이 안 된 영상은 아직 오르는 중이라 "집계 중"으로 표시해요. 작품은 영상 제목·태그에 국밥리스트 작품명이 있으면 찾아요.</p>
+          <p className="text-xs text-gray-500 mt-3">배수 = 그 영상 조회수 ÷ 채널 최근 50개 영상 조회수의 중간값. 올린 지 7일이 안 된 영상은 아직 오르는 중이라 "집계 중"으로 표시해요. 작품은 영상 제목·태그로 먼저 찾고, 못 찾은 영상은 "AI로 작품 찾기"로 썸네일을 읽어 찾아요. 추이는 서버가 하루 한 번 조회수를 기록해서 3일째부터 오르는 중·둔화·멈춤을 판단해요.</p>
         </>
       )}
     </main>
@@ -1798,6 +1874,7 @@ const SeatCheckTab = ({ apiKey, query, setQuery, onOpenSettings }) => {
         }).filter(r=>r.match).sort((a,b)=>b.views-a.views);
       }
       try { sessionStorage.setItem(cacheKey, JSON.stringify(list)); } catch {}
+      trackIds(list.map(r=>r.id));
       setRows(list); setState("done");
     } catch(e) {
       setErr(e.message==="quota"?"quota":e.message); setState("error");
@@ -1808,6 +1885,7 @@ const SeatCheckTab = ({ apiKey, query, setQuery, onOpenSettings }) => {
   },[]);
 
   const chCount = new Set(rows.map(r=>r.channel)).size;
+  const trends = useTrends(state==="done"?rows.map(r=>r.id):[]);
   // 판단 기준: 올라온 개수보다 "잘 된 영상"이 몇 개인지 (10만 회 이상)
   const HIT = 100000;
   const strong = rows.filter(r=>r.views>=HIT).length;
@@ -1866,9 +1944,9 @@ const SeatCheckTab = ({ apiKey, query, setQuery, onOpenSettings }) => {
             </div>
             {rows.length===0 ? <p className="text-sm text-gray-500 py-6 text-center">이 작품명이 들어간 쇼츠를 찾지 못했어요.</p> : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm min-w-[680px]">
+                <table className="w-full text-sm min-w-[800px]">
                   <thead><tr className="text-left text-xs text-gray-500 border-b border-gray-200">
-                    <th className="py-2 font-bold" colSpan={2}>영상</th><th className="py-2 pl-6 font-bold text-right w-28">조회수</th><th className="py-2 pl-6 font-bold text-right w-24">올린 지</th><th className="py-2 pl-6 pr-1 font-bold text-right w-28">하루 평균</th>
+                    <th className="py-2 font-bold" colSpan={2}>영상</th><th className="py-2 pl-6 font-bold text-right w-28">조회수</th><th className="py-2 pl-6 font-bold text-right w-24">올린 지</th><th className="py-2 pl-6 font-bold text-right w-28">하루 평균</th><th className="py-2 pl-8 pr-1 font-bold w-36">추이</th>
                   </tr></thead>
                   <tbody>{rows.map(r=>(
                     <tr key={r.id} className="border-b border-gray-100 last:border-0">
@@ -1876,7 +1954,8 @@ const SeatCheckTab = ({ apiKey, query, setQuery, onOpenSettings }) => {
                       <td className="py-2 pr-3 min-w-0"><a href={`https://www.youtube.com/shorts/${r.id}`} target="_blank" rel="noopener noreferrer" className="font-bold text-gray-900 hover:underline line-clamp-1">{r.title}</a><span className="text-xs text-gray-500">{r.channel}</span></td>
                       <td className="py-2 pl-6 text-right whitespace-nowrap tabular-nums text-base font-extrabold text-gray-900">{fmtViews(r.views)}</td>
                       <td className="py-2 pl-6 text-right whitespace-nowrap tabular-nums text-gray-600">{r.days}일 전</td>
-                      <td className="py-2 pl-6 pr-1 text-right whitespace-nowrap tabular-nums text-gray-500">{fmtViews(r.perDay)}</td>
+                      <td className="py-2 pl-6 text-right whitespace-nowrap tabular-nums text-gray-500">{fmtViews(r.perDay)}</td>
+                      <td className="py-2 pl-8 pr-1">{trends.enabled===false?<span className="text-xs text-gray-400">준비 중</span>:<Spark pts={trends.series[r.id]}/>}</td>
                     </tr>
                   ))}</tbody>
                 </table>
@@ -3601,7 +3680,7 @@ export default function ZeroClip() {
       {tab==="gukbap" ? (
         <GukbapTab onSeatCheck={t=>{ setSeatQ(searchName(t)); setTab("seat"); }}/>
       ) : tab==="radar" ? (
-        <RadarTab apiKey={apiKey} refChannels={refChannels} saveRefChannels={saveRefChannels} cards={cards}
+        <RadarTab apiKey={apiKey} geminiKey={geminiKey} refChannels={refChannels} saveRefChannels={saveRefChannels} cards={cards}
           onSeatCheck={t=>{ setSeatQ(searchName(t)); setTab("seat"); }} onOpenSettings={()=>setShowSettings(true)} onGoChannels={()=>setTab("channels")}/>
       ) : tab==="seat" ? (
         <SeatCheckTab apiKey={apiKey} query={seatQ} setQuery={setSeatQ} onOpenSettings={()=>setShowSettings(true)}/>
