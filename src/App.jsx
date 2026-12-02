@@ -739,146 +739,161 @@ const SettingsModal = ({ apiKey, onSave, geminiKey, onSaveGemini, onClose, allTa
 const ChannelFetchModal = ({ apiKey, onAdd, onClose, onRegisterChannel, refChannels, onRemoveChannel }) => {
   const [channelUrl, setChannelUrl] = useState("");
   const [maxResults, setMaxResults] = useState(20);
-  const [selectedCat, setSelectedCat] = useState("전체");
+  const [selectedCat, setSelectedCat] = useState(TAXONOMY["드라마/영화"]?"드라마/영화":"전체");
   const [loading, setLoading]       = useState(false);
   const [preview, setPreview]       = useState([]);
   const [error, setError]           = useState("");
   const [step, setStep]             = useState("input");
   const [resolvedId, setResolvedId] = useState("");
-  const mainCats = Object.keys(TAXONOMY);
+  const [register, setRegister]     = useState(true);
+  const [showRefs, setShowRefs]     = useState(false);
+  const mainCats = Object.keys(TAXONOMY).filter(c=>c!=="전체");
 
-  const extractChannelId = (url) => resolveChannelId(url, apiKey);
+  useEffect(()=>{ const k=e=>{ if(e.key==="Escape") onClose(); }; window.addEventListener("keydown",k); return ()=>window.removeEventListener("keydown",k); },[onClose]);
 
   const fetchVideos = async () => {
     if (!channelUrl.trim()) return;
-    if (!apiKey||!apiKey.startsWith("AIza")) { setError("API 키를 먼저 설정에서 등록해주세요!"); return; }
+    if (!apiKey||!apiKey.startsWith("AIza")) { setError("유튜브 API 키를 먼저 설정에서 넣어주세요."); return; }
     setLoading(true); setError(""); setPreview([]);
     try {
-      const channelId = await extractChannelId(channelUrl);
-      if (!channelId) { setError("채널을 찾을 수 없어요."); setLoading(false); return; }
+      const channelId = await resolveChannelId(channelUrl, apiKey);
+      if (!channelId) { setError("채널을 찾을 수 없어요. 주소를 다시 확인해주세요."); setLoading(false); return; }
       setResolvedId(channelId);
       let ids;
       try { ids = await fetchRecentVideoIds(channelId, maxResults, apiKey); }
-      catch(err) { setError(`API 오류: ${err.message}`); setLoading(false); return; }
+      catch(err) { setError(`유튜브 오류: ${err.message}`); setLoading(false); return; }
       if (!ids.length) { setError("이 채널에 영상이 없어요."); setLoading(false); return; }
-      const videoIds = ids.join(",");
-      const vidRes = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&id=${videoIds}&key=${apiKey}`);
+      const vidRes = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&id=${ids.join(",")}&key=${apiKey}`);
       const vidData = await vidRes.json();
-      const totalViews = vidData.items?.reduce((s,v)=>s+parseInt(v.statistics?.viewCount||0),0)||1;
-      const avgViews = totalViews/(vidData.items?.length||1);
-      const cards = vidData.items?.map(v=>{
+      // 배수 = 조회수 ÷ 이번에 가져온 영상들의 중간값 (발굴 레이더와 같은 기준)
+      const vs = (vidData.items||[]).map(v=>parseInt(v.statistics?.viewCount||0)).filter(Boolean).sort((x,y)=>x-y);
+      const mid = vs.length ? (vs.length%2 ? vs[(vs.length-1)/2] : (vs[vs.length/2-1]+vs[vs.length/2])/2) : 1;
+      const cards = (vidData.items||[]).map(v=>{
         const views = parseInt(v.statistics?.viewCount||0);
-        const multiplier = (views/avgViews).toFixed(1);
-        const viewsStr = views>=10000000?`${(views/10000000).toFixed(1)}천만`:views>=1000000?`${(views/1000000).toFixed(0)}백만`:views>=10000?`${Math.round(views/10000)}만`:`${views}`;
         const daysDiff = Math.floor((Date.now()-new Date(v.snippet.publishedAt))/86400000);
         const daysAgo = daysDiff===0?"오늘":daysDiff<=3?`${daysDiff}일 전`:daysDiff<=14?"1주일 전":daysDiff<=45?"1개월 전":daysDiff<=75?"2개월 전":daysDiff<=105?"3개월 전":daysDiff<=210?"6개월 전":daysDiff<=395?"1년 전":"2년 전";
-        return { id:v.id, title:v.snippet.title, channel:v.snippet.channelTitle, views:viewsStr, multiplier:`×${multiplier}`, mainCat:selectedCat, subCat:"", daysAgo, url:`https://youtube.com/watch?v=${v.id}`, channelUrl:channelUrl, thumbnail:v.snippet.thumbnails?.medium?.url||"", publishedAt:v.snippet?.publishedAt||"", addedAt:new Date().toISOString(), bookmarked:false, memo:"", script:"", tags:[], myViews:"", _selected:true };
-      })||[];
+        return { id:v.id, title:v.snippet.title, channel:v.snippet.channelTitle, views:fmtViews(views), _v:views, multiplier:`×${(views/(mid||1)).toFixed(1)}`, mainCat:selectedCat, subCat:"", daysAgo, url:`https://youtube.com/watch?v=${v.id}`, channelUrl:channelUrl, thumbnail:v.snippet.thumbnails?.medium?.url||"", publishedAt:v.snippet?.publishedAt||"", addedAt:new Date().toISOString(), bookmarked:false, memo:"", script:"", tags:[], myViews:"", _selected:true };
+      });
       setPreview(cards); setStep("preview");
-    } catch(e) { setError("수집 중 오류가 발생했어요. API 키나 채널 URL을 확인해주세요."); }
+    } catch(e) { setError("가져오는 중 문제가 생겼어요. API 키나 채널 주소를 확인해주세요."); }
     setLoading(false);
   };
 
   const toggleSel = id => setPreview(p=>p.map(c=>c.id===id?{...c,_selected:!c._selected}:c));
-  const addSelected = () => { preview.filter(c=>c._selected).forEach(({_selected,...c})=>onAdd({...c,id:Date.now()+Math.random()})); onClose(); };
+  const selCount = preview.filter(c=>c._selected).length;
+  const allOn = selCount===preview.length;
+  const finish = () => {
+    preview.filter(c=>c._selected).forEach(({_selected,_v,...c})=>onAdd({...c,id:Date.now()+Math.random()}));
+    if (register && onRegisterChannel && preview.length>0) {
+      const extractedId = resolvedId || channelUrl.match(/(UC[\w-]{22})/)?.[1] || "";
+      onRegisterChannel({ id:extractedId, name:preview[0].channel, category:selectedCat, url:channelUrl });
+    }
+    onClose();
+  };
+  const already = refChannels?.find(r=>r.url===channelUrl.trim());
+  const lbl = "text-sm font-bold text-gray-900 block mb-2";
+  const pill = on => `h-9 px-3 rounded-lg text-sm font-bold border transition-colors ${on?"bg-gray-900 border-gray-900 text-white":"bg-white border-gray-200 text-gray-700 hover:border-gray-400"}`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={onClose}>
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col" onClick={e=>e.stopPropagation()}>
-        <div className="p-5 border-b border-gray-100 flex items-center justify-between">
-          <div><h2 className="text-base font-black text-gray-900">📡 채널 자동 수집</h2><p className="text-xs text-gray-400 mt-0.5">채널 URL로 영상을 자동으로 가져와요</p></div>
-          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 text-gray-500">✕</button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-labelledby="cf-title" className="bg-white rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden" onClick={e=>e.stopPropagation()}>
+        <div className="px-6 pt-5 pb-4 border-b border-gray-200 flex items-start justify-between gap-4">
+          <div>
+            <h2 id="cf-title" className="text-xl font-extrabold tracking-tight text-gray-900">채널 추가</h2>
+            <p className="text-sm text-gray-500 mt-0.5">{step==="input"?"채널 주소를 넣으면 최근 영상을 가져와요.":`${preview[0]?.channel||""} · 최근 영상 ${preview.length}개`}</p>
+          </div>
+          <button onClick={onClose} aria-label="닫기" className="w-9 h-9 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 text-lg">✕</button>
         </div>
+
         {step==="input"&&(
-          <div className="p-5 space-y-4">
+          <form className="px-6 py-5 space-y-5 overflow-y-auto" onSubmit={e=>{e.preventDefault();fetchVideos();}}>
+            <div>
+              <label htmlFor="cf-url" className={lbl}>채널 주소</label>
+              <input id="cf-url" autoFocus value={channelUrl} onChange={e=>setChannelUrl(e.target.value)} placeholder="https://www.youtube.com/@채널명"
+                className="w-full h-11 text-[15px] border border-gray-200 rounded-[10px] px-3.5 outline-none focus:border-gray-500"/>
+              {already&&<p className="text-xs text-amber-700 mt-1.5">이미 레퍼런스 채널로 등록된 채널이에요.</p>}
+            </div>
+            <fieldset>
+              <legend className={lbl}>카테고리</legend>
+              <div className="flex flex-wrap gap-1.5">
+                {mainCats.map(c=>(<button type="button" key={c} onClick={()=>setSelectedCat(c)} className={pill(selectedCat===c)} aria-pressed={selectedCat===c}>{c}</button>))}
+              </div>
+              <p className="text-xs text-gray-500 mt-2">{selectedCat==="드라마/영화"?"드라마/영화 채널은 발굴 레이더에도 들어가요.":"이 카테고리 채널은 홈 자산리스트에만 모여요."}</p>
+            </fieldset>
+            <fieldset>
+              <legend className={lbl}>가져올 영상 수</legend>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[10,20,30,50].map(n=>(<button type="button" key={n} onClick={()=>setMaxResults(n)} className={pill(maxResults===n)} aria-pressed={maxResults===n}>{n}개</button>))}
+              </div>
+            </fieldset>
+            {error&&<p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-[10px] px-3.5 py-2.5">{error}</p>}
+            <button type="submit" disabled={loading||!channelUrl.trim()}
+              className="w-full h-12 rounded-[10px] text-[15px] font-extrabold disabled:opacity-40 flex items-center justify-center gap-2" style={{background:OR,color:"#111"}}>
+              {loading&&<span className="w-4 h-4 rounded-full border-2 border-black/20 border-t-black animate-spin"/>}
+              {loading?"가져오는 중...":"영상 가져오기"}
+            </button>
+
             {refChannels&&refChannels.length>0&&(
-              <div>
-                <label className="text-xs font-black text-gray-600 block mb-2">📡 등록된 레퍼런스 채널 ({refChannels.length}개)</label>
-                <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                  {refChannels.map(ch=>(
-                    <div key={ch.url} className="flex items-center gap-2 bg-gray-50 rounded-xl px-3 py-2">
-                      <span className="text-sm font-bold text-gray-700 flex-1 truncate">{ch.name}</span>
-                      <span className="text-xs text-gray-400 flex-shrink-0">{ch.category}</span>
-                      <button onClick={()=>{ if(window.confirm(`"${ch.name}" 채널을 레퍼런스 목록에서 삭제할까요?\n(이미 가져온 영상 카드는 그대로 남아요)`)) onRemoveChannel(ch.url); }}
-                        className="w-5 h-5 flex items-center justify-center rounded-full bg-gray-200 text-gray-500 hover:bg-red-100 hover:text-red-500 text-xs flex-shrink-0">✕</button>
-                    </div>
-                  ))}
-                </div>
+              <div className="border-t border-gray-200 pt-4">
+                <button type="button" onClick={()=>setShowRefs(v=>!v)} className="w-full flex items-center justify-between text-sm font-bold text-gray-700" aria-expanded={showRefs}>
+                  <span>등록된 레퍼런스 채널 {refChannels.length}개</span><Chev open={showRefs}/>
+                </button>
+                {showRefs&&(
+                  <ul className="mt-2 max-h-48 overflow-y-auto divide-y divide-gray-100">
+                    {refChannels.map(ch=>(
+                      <li key={ch.url} className="flex items-center gap-2 py-2">
+                        <span className="text-sm font-bold text-gray-900 flex-1 truncate">{ch.name}</span>
+                        <span className="text-xs text-gray-500 flex-shrink-0">{ch.category}</span>
+                        <button type="button" onClick={()=>{ if(window.confirm(`"${ch.name}" 채널을 레퍼런스 목록에서 뺄까요?\n(이미 가져온 영상은 그대로 남아요)`)) onRemoveChannel(ch.url); }}
+                          className="h-7 px-2 rounded-md text-xs font-bold text-gray-500 hover:bg-red-50 hover:text-red-600 flex-shrink-0">빼기</button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             )}
-            <div>
-              <label className="text-xs font-black text-gray-600 block mb-2">채널 URL</label>
-              <input value={channelUrl} onChange={e=>setChannelUrl(e.target.value)} placeholder="https://www.youtube.com/@채널명"
-                className="w-full text-sm border border-gray-200 rounded-xl px-4 py-3 outline-none focus:border-gray-400"/>
-            </div>
-            <div>
-              <label className="text-xs font-black text-gray-600 block mb-2">카테고리 설정 (수집된 카드에 일괄 적용)</label>
-              <select value={selectedCat} onChange={e=>setSelectedCat(e.target.value)}
-                className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 outline-none bg-white">
-                {mainCats.map(c=><option key={c} value={c}>{TAXONOMY[c]?.emoji} {c}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="text-xs font-black text-gray-600 block mb-2">가져올 영상 수</label>
-              <div className="flex gap-2">
-                {[10,20,30,50].map(n=>(
-                  <button key={n} onClick={()=>setMaxResults(n)} className={`flex-1 py-2 rounded-xl text-sm font-bold transition-all ${maxResults===n?"text-gray-900":"bg-gray-100 text-gray-500"}`} style={maxResults===n?{background:"#FF6A00"}:{}}>{n}개</button>
-                ))}
-              </div>
-            </div>
-            {error&&<p className="text-sm text-red-500 font-medium bg-red-50 rounded-xl px-4 py-3">⚠️ {error}</p>}
-            <button onClick={fetchVideos} disabled={loading||!channelUrl.trim()||!apiKey}
-              className="w-full py-3 rounded-2xl text-sm font-black text-gray-900 disabled:opacity-40" style={{background:"#FF6A00"}}>
-              {loading?"수집 중...":"🚀 영상 가져오기"}
-            </button>
-            {loading&&<div className="flex items-center justify-center gap-2 text-gray-400"><div className="w-4 h-4 rounded-full border-2 border-gray-200 border-t-gray-500 animate-spin"/><p className="text-xs">데이터 가져오는 중...</p></div>}
-          </div>
+          </form>
         )}
+
         {step==="preview"&&(
           <>
-            <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-black">{preview.length}개 수집</span>
-                <span className="text-xs text-gray-400">· {preview.filter(c=>c._selected).length}개 선택</span>
-              </div>
-              <div className="flex gap-3">
-                <button onClick={()=>setPreview(p=>p.map(c=>({...c,_selected:true})))} className="text-xs font-bold text-gray-500">전체선택</button>
-                <button onClick={()=>setPreview(p=>p.map(c=>({...c,_selected:false})))} className="text-xs font-bold text-gray-500">전체해제</button>
-                <button onClick={()=>setStep("input")} className="text-xs font-bold text-blue-500">← 다시</button>
-              </div>
+            <div className="px-6 py-2.5 border-b border-gray-200 flex items-center justify-between bg-gray-50">
+              <label className="flex items-center gap-2.5 text-sm font-bold text-gray-900 cursor-pointer">
+                <input type="checkbox" checked={allOn} onChange={()=>setPreview(p=>p.map(c=>({...c,_selected:!allOn})))} className="w-4 h-4 accent-gray-900"/>
+                전체 선택 <span className="font-medium text-gray-500">{selCount}/{preview.length}</span>
+              </label>
+              <button onClick={()=>setStep("input")} className="text-sm font-bold text-gray-500 hover:text-gray-900">다시 입력</button>
             </div>
-            <div className="overflow-y-auto p-4 space-y-2" style={{maxHeight:"50vh"}}>
-              {preview.map(card=>(
-                <div key={card.id} onClick={()=>toggleSel(card.id)}
-                  className={`flex items-center gap-3 p-3 rounded-2xl border-2 cursor-pointer transition-all ${card._selected?"border-gray-900 bg-gray-50":"border-gray-100 hover:border-gray-200"}`}>
-                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${card._selected?"border-gray-900 bg-gray-900":"border-gray-300"}`}>
-                    {card._selected&&<span className="text-white text-xs">✓</span>}
-                  </div>
-                  <img src={card.thumbnail} className="w-16 h-10 object-cover rounded-lg flex-shrink-0"/>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold text-gray-900 truncate">{card.title}</p>
-                    <p className="text-xs text-gray-400">{card.channel} · {card.views} · {getDisplayDate(card)}</p>
-                  </div>
-                  <div className="text-xs font-black text-gray-700">{card.multiplier}</div>
-                </div>
-              ))}
-            </div>
-            <div className="p-4 border-t border-gray-100 space-y-2">
-              <button onClick={addSelected} disabled={preview.filter(c=>c._selected).length===0}
-                className="w-full py-3 rounded-2xl text-sm font-black text-gray-900 disabled:opacity-40" style={{background:"#FF6A00"}}>
-                ✅ {preview.filter(c=>c._selected).length}개 갤러리에 추가
-              </button>
-              {onRegisterChannel&&preview.length>0&&(
-                <button onClick={()=>{
-                  addSelected();
-                  const extractedId = resolvedId || channelUrl.match(/channel\/(UC[\w-]+)/)?.[1] || channelUrl.match(/(UC[\w-]{22})/)?.[1] || "";
-                  onRegisterChannel({id: extractedId, name:preview[0].channel, category:selectedCat, url:channelUrl});
-                }}
-                  disabled={preview.filter(c=>c._selected).length===0}
-                  className="w-full py-2.5 rounded-2xl text-sm font-bold text-blue-600 border-2 border-blue-200 hover:bg-blue-50 disabled:opacity-40">
-                  🔄 추가 + 레퍼런스 채널 등록 (새 영상 자동 업데이트)
-                </button>
+            <ul className="overflow-y-auto flex-1 divide-y divide-gray-100">
+              {preview.map(card=>{
+                const m = parseFloat(card.multiplier.slice(1))||0;
+                return (
+                  <li key={card.id}>
+                    <label className={`flex items-center gap-3 px-6 py-2.5 cursor-pointer transition-colors ${card._selected?"":"opacity-45"} hover:bg-gray-50`}>
+                      <input type="checkbox" checked={card._selected} onChange={()=>toggleSel(card.id)} className="w-4 h-4 accent-gray-900 flex-shrink-0"/>
+                      <img src={card.thumbnail} alt="" className="w-[72px] h-[40px] object-cover rounded-md flex-shrink-0 bg-gray-200"/>
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-sm font-bold text-gray-900 truncate">{card.title}</span>
+                        <span className="block text-xs text-gray-500">{getDisplayDate(card)}</span>
+                      </span>
+                      <span className="w-14 text-right text-sm tabular-nums text-gray-700 flex-shrink-0">{card.views}</span>
+                      <span className={`w-14 text-right text-sm font-extrabold tabular-nums flex-shrink-0 ${m>=3?"text-orange-700":"text-gray-400"}`}>{card.multiplier}</span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="px-6 py-4 border-t border-gray-200 space-y-3">
+              {onRegisterChannel&&(
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input type="checkbox" checked={register} onChange={e=>setRegister(e.target.checked)} className="w-4 h-4 mt-0.5 accent-gray-900"/>
+                  <span className="text-sm"><b className="text-gray-900">레퍼런스 채널로 등록</b><span className="text-gray-500"> · 새 영상이 올라오면 자동으로 가져와요{already?" (이미 등록됨)":""}</span></span>
+                </label>
               )}
+              <button onClick={finish} disabled={selCount===0}
+                className="w-full h-12 rounded-[10px] text-[15px] font-extrabold disabled:opacity-40" style={{background:OR,color:"#111"}}>
+                {selCount}개 가져오기
+              </button>
             </div>
           </>
         )}
