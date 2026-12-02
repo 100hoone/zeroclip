@@ -1535,13 +1535,28 @@ const GukbapTab = ({ onSeatCheck }) => {
 // 조회수 추이 (서버가 매일 기록)
 // ─────────────────────────────────────────────
 const trackIds = ids => { const v=[...new Set(ids)].filter(Boolean).slice(0,300); if(!v.length) return Promise.resolve(); return fetch("/api/views",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids:v})}).catch(()=>{}); };
+// 추이는 하루 한 번만 바뀌므로 오늘 받아온 건 브라우저에 저장해 두고 다시 묻지 않음 (서버 저장소 사용량 절약)
+const TREND_CACHE = "gb_trend_cache";
 const useTrends = (ids, tick=0) => {
   const [state, setState] = useState({ enabled:null, series:{} });
-  const key = [...new Set(ids)].slice(0,200).join(",");
+  const key = [...new Set(ids)].filter(Boolean).slice(0,200).join(",");
   useEffect(()=>{
     if (!key) return;
     let off=false;
-    fetch(`/api/views?ids=${key}`).then(r=>r.json()).then(d=>{ if(!off) setState({ enabled:d.enabled!==false, series:d.series||{} }); }).catch(()=>{});
+    const today = new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+    let cache = {}; try { const c = JSON.parse(localStorage.getItem(TREND_CACHE)||"{}"); if (c.date===today) cache = c.series||{}; } catch {}
+    const want = key.split(",");
+    const miss = want.filter(id=>!(id in cache));
+    const show = (enabled) => { if(!off) setState({ enabled, series:Object.fromEntries(want.map(id=>[id,cache[id]||[]])) }); };
+    if (!miss.length) { show(true); return; }
+    fetch(`/api/views?ids=${miss.join(",")}`).then(r=>r.json()).then(d=>{
+      if (d.enabled===false) { if(!off) setState({ enabled:false, series:{} }); return; }
+      Object.assign(cache, d.series||{});
+      // 기록이 아직 없는 영상은 저장하지 않아서, 오늘 첫 기록이 생기면 다음에 다시 받아옴
+      const keep = Object.fromEntries(Object.entries(cache).filter(([,v])=>v&&v.length));
+      try { localStorage.setItem(TREND_CACHE, JSON.stringify({ date:today, series:keep })); } catch {}
+      show(true);
+    }).catch(()=>{});
     return ()=>{ off=true; };
   },[key,tick]);
   return state;
