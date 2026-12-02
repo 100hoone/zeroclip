@@ -145,6 +145,32 @@ const toViewsNum = v => {
 const INIT_DATA = [];
 
 // ─────────────────────────────────────────────
+// 버전2 공통 UI
+// ─────────────────────────────────────────────
+const OR = "#FF6A00";
+const Logo = ({ size=28 }) => (
+  <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
+    <path d="M16 9.2V5.6" stroke="#7A3E12" strokeWidth="2" strokeLinecap="round"/>
+    <path d="M16.4 6.4C17 3.4 19.6 1.6 23.4 1.8 22.9 5 20.3 6.9 16.4 6.4Z" fill="#17A34A"/>
+    <rect x="3" y="8" width="26" height="22" rx="7" fill={OR}/>
+    <path d="M3 15.5h26" stroke="#C24A00" strokeWidth="1.6"/>
+    <rect x="12.5" y="13.3" width="7" height="4.4" rx="2.2" fill="#FFF4EA"/>
+    <rect x="6.2" y="19" width="2.2" height="6.5" rx="1.1" fill="#fff" opacity=".35"/>
+  </svg>
+);
+const FBTN = "flex items-center gap-2 h-10 pl-3.5 pr-3 text-sm font-bold border border-gray-200 rounded-[10px] bg-white text-gray-900 hover:border-gray-400 whitespace-nowrap transition-colors";
+const MENU = "absolute top-full mt-1.5 bg-white border border-gray-200 rounded-xl shadow-xl z-50 overflow-hidden p-1.5";
+const ITEM = (on) => `w-full text-left flex items-center justify-between gap-4 text-sm px-2.5 py-2 rounded-lg transition-colors ${on?"bg-orange-50 text-orange-700 font-bold":"text-gray-800 hover:bg-gray-100"}`;
+const Chev = ({ open }) => <svg className={`w-3 h-3 transition-transform ${open?"rotate-180":""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M19 9l-7 7-7-7"/></svg>;
+const SAFETY_LABEL = { "안전":"양호", "주의":"주의", "위험":"위험" };
+const SAFETY_STYLE = { "안전":"bg-emerald-50 text-emerald-700", "주의":"bg-amber-50 text-amber-700", "위험":"bg-red-50 text-red-700" };
+// 시즌·파트 표기를 뺀 검색어 (예: "경성크리처 시즌 1·2" → "경성크리처")
+const searchName = t => (t||"").replace(/\s*(시즌|season|class|파트|part)\s*[\d·~,\-\s]*$/i,"").replace(/\s+\d+([·~\-]\d+)?$/,"").trim();
+// 유튜브 검색 (필터: 이번 달 + 4분 미만)
+const ytMonthSearch = q => `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=EgQIBBgB`;
+const fmtViews = n => n>=100000000?`${(n/100000000).toFixed(1)}억`:n>=10000?`${n>=100000?Math.round(n/10000):(n/10000).toFixed(1)}만`:n>=1000?`${(n/1000).toFixed(1)}천`:`${n}`;
+
+// ─────────────────────────────────────────────
 // 유틸 훅
 // ─────────────────────────────────────────────
 function useDropdown() {
@@ -172,13 +198,8 @@ const LoginScreen = ({ onLogin }) => {
     <div className="min-h-screen bg-gray-950 flex items-center justify-center p-4">
       <div className="w-full max-w-sm">
         <div className="flex items-center justify-center gap-2 mb-8">
-          <div className="w-12 h-12 rounded-2xl flex items-center justify-center text-3xl" style={{background:"#FF8C00"}}>
-            🍊
-          </div>
-          <div className="leading-none">
-            <span className="text-2xl font-black text-white tracking-tight">귤</span>
-            <span className="text-2xl font-black tracking-tight" style={{color:"#FF8C00"}}>박스</span>
-          </div>
+          <Logo size={44}/>
+          <span className="text-2xl font-extrabold text-white tracking-tight">귤박스</span>
         </div>
         <p className="text-center text-gray-400 text-sm mb-6">귤쌤의 쇼츠 소재 리서치 툴</p>
         <div className={`bg-gray-900 rounded-3xl p-6 transition-all ${err?"ring-2 ring-red-500":""}`}>
@@ -190,7 +211,7 @@ const LoginScreen = ({ onLogin }) => {
             className="w-full bg-gray-800 text-white text-sm rounded-2xl px-4 py-3 outline-none border-2 border-transparent focus:border-orange-400 mb-3 placeholder-gray-600"
           />
           {err && <p className="text-red-400 text-xs mb-3 font-bold text-center">❌ 비밀번호가 틀렸어요</p>}
-          <button onClick={submit} className="w-full py-3 rounded-2xl text-sm font-black text-gray-900" style={{background:"#FF8C00"}}>
+          <button onClick={submit} className="w-full py-3 rounded-2xl text-sm font-black text-gray-900" style={{background:"#FF6A00"}}>
             입장하기
           </button>
         </div>
@@ -209,16 +230,16 @@ const PeriodFilter = ({ period, setPeriod, customFrom, setCustomFrom, customTo, 
     : PERIOD_OPTIONS.find(o=>o.value===period)?.label;
   return (
     <div className="relative" ref={ref}>
-      <button onClick={()=>setOpen(o=>!o)} className="flex items-center gap-1.5 text-xs font-semibold border border-gray-200 rounded-xl px-3 py-1.5 bg-white text-gray-700 hover:bg-gray-50 whitespace-nowrap">
-        📅 {label}
-        <svg className={`w-3 h-3 transition-transform ${open?"rotate-180":""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7"/></svg>
+      <button onClick={()=>setOpen(o=>!o)} className={FBTN} aria-expanded={open}>
+        <span className="text-gray-500 font-medium">기간</span>{label}
+        <Chev open={open}/>
       </button>
       {open&&(
-        <div className="absolute right-0 top-full mt-1.5 bg-white border border-gray-100 rounded-2xl shadow-xl z-50 w-60 overflow-hidden">
-          <div className="p-1">
+        <div className={MENU+" left-0 w-60"}>
+          <div>
             {PERIOD_OPTIONS.map(opt=>(
               <button key={opt.value} onClick={()=>{setPeriod(opt.value);if(opt.value!=="custom")setOpen(false);}}
-                className={`w-full text-left text-sm px-3 py-2 rounded-xl font-medium transition-colors ${period===opt.value?"bg-gray-900 text-white":"text-gray-700 hover:bg-gray-100"}`}>
+                className={ITEM(period===opt.value)}>
                 {opt.label}
               </button>
             ))}
@@ -229,7 +250,7 @@ const PeriodFilter = ({ period, setPeriod, customFrom, setCustomFrom, customTo, 
                 <input type="date" value={customFrom} onChange={e=>setCustomFrom(e.target.value)} className="w-full text-xs border border-gray-200 rounded-xl px-3 py-2 outline-none"/></div>
               <div><label className="text-xs text-gray-400 block mb-1">종료일</label>
                 <input type="date" value={customTo} onChange={e=>setCustomTo(e.target.value)} className="w-full text-xs border border-gray-200 rounded-xl px-3 py-2 outline-none"/></div>
-              <button onClick={()=>setOpen(false)} className="w-full text-white text-xs font-bold py-2 rounded-xl" style={{background:"#FF8C00",color:"#111"}}>적용</button>
+              <button onClick={()=>setOpen(false)} className="w-full text-white text-xs font-bold py-2 rounded-xl" style={{background:OR,color:"#111"}}>적용</button>
             </div>
           )}
         </div>
@@ -243,27 +264,26 @@ const SortFilter = ({ sortBy, setSortBy, sortDir, setSortDir }) => {
   const label = SORT_OPTIONS.find(o=>o.value===sortBy)?.label;
   return (
     <div className="relative" ref={ref}>
-      <button onClick={()=>setOpen(o=>!o)} className="flex items-center gap-1.5 text-xs font-semibold border border-gray-200 rounded-xl px-3 py-1.5 bg-white text-gray-700 hover:bg-gray-50 whitespace-nowrap">
-        <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12"/></svg>
-        {label} {sortDir==="desc"?"↓":"↑"}
-        <svg className={`w-3 h-3 transition-transform ${open?"rotate-180":""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7"/></svg>
+      <button onClick={()=>setOpen(o=>!o)} className={FBTN} aria-expanded={open}>
+        <span className="text-gray-500 font-medium">정렬</span>{label} {sortDir==="desc"?"↓":"↑"}
+        <Chev open={open}/>
       </button>
       {open&&(
-        <div className="absolute right-0 top-full mt-1.5 bg-white border border-gray-100 rounded-2xl shadow-xl z-50 w-44 overflow-hidden">
-          <div className="p-2">
-            <p className="text-xs font-bold text-gray-400 px-2 pb-1">정렬 기준</p>
+        <div className={MENU+" left-0 w-48"}>
+          <div>
+            <p className="text-xs font-bold text-gray-400 px-2.5 pt-1 pb-1">정렬 기준</p>
             {SORT_OPTIONS.map(opt=>(
               <button key={opt.value} onClick={()=>setSortBy(opt.value)}
-                className={`w-full text-left text-sm px-3 py-2 rounded-xl font-medium flex justify-between ${sortBy===opt.value?"bg-gray-900 text-white":"text-gray-700 hover:bg-gray-100"}`}>
-                {opt.label}{sortBy===opt.value&&<span className="opacity-60">✓</span>}
+                className={ITEM(sortBy===opt.value)}>
+                {opt.label}{sortBy===opt.value&&<span>✓</span>}
               </button>
             ))}
           </div>
-          <div className="border-t border-gray-100 p-2">
-            <p className="text-xs font-bold text-gray-400 px-2 pb-1">방향</p>
+          <div className="border-t border-gray-100 mt-1 pt-1">
+            <p className="text-xs font-bold text-gray-400 px-2.5 pt-1 pb-1">방향</p>
             {[{label:"↓ 내림차순",value:"desc"},{label:"↑ 오름차순",value:"asc"}].map(opt=>(
               <button key={opt.value} onClick={()=>{setSortDir(opt.value);setOpen(false);}}
-                className={`w-full text-left text-sm px-3 py-2 rounded-xl font-medium ${sortDir===opt.value?"bg-gray-900 text-white":"text-gray-700 hover:bg-gray-100"}`}>
+                className={ITEM(sortDir===opt.value)}>
                 {opt.label}
               </button>
             ))}
@@ -282,26 +302,20 @@ const CategoryDropdown = ({ mainCat, onSelect, cards }) => {
   const cur = TAXONOMY[mainCat];
   return (
     <div className="relative" ref={ref}>
-      <button onClick={()=>setOpen(o=>!o)}
-        className="flex items-center gap-1.5 text-xs font-bold border-2 rounded-xl px-3 py-1.5 whitespace-nowrap transition-all"
-        style={mainCat!=="전체"?{borderColor:cur?.color,backgroundColor:cur?.color+"15",color:cur?.color}:{borderColor:"#e5e7eb",backgroundColor:"white",color:"#374151"}}>
-        <span>{cur?.emoji}</span>{mainCat}
-        <span className="opacity-50 text-xs">{mainCat==="전체"?cards.length:cards.filter(c=>c.mainCat===mainCat).length}</span>
-        <svg className={`w-3 h-3 transition-transform ${open?"rotate-180":""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7"/></svg>
+      <button onClick={()=>setOpen(o=>!o)} className={FBTN} aria-expanded={open} aria-label="카테고리 선택">
+        {mainCat}
+        <span className="text-gray-500 font-medium tabular-nums">{mainCat==="전체"?cards.length:cards.filter(c=>c.mainCat===mainCat).length}</span>
+        <Chev open={open}/>
       </button>
       {open&&(
-        <div className="absolute left-0 top-full mt-1.5 bg-white border border-gray-100 rounded-2xl shadow-xl z-50 w-52 overflow-hidden">
-          <div className="p-1.5 max-h-72 overflow-y-auto">
-            {Object.entries(TAXONOMY).map(([cat,{emoji,color:c}])=>{
+        <div className={MENU+" left-0 w-56"}>
+          <div className="max-h-80 overflow-y-auto">
+            {Object.keys(TAXONOMY).map(cat=>{
               const count = cat==="전체"?cards.length:cards.filter(i=>i.mainCat===cat).length;
-              const isActive = mainCat===cat;
               return (
-                <button key={cat} onClick={()=>{onSelect(cat);setOpen(false);}}
-                  className="w-full text-left flex items-center gap-2 text-sm px-3 py-2 rounded-xl font-medium transition-colors"
-                  style={isActive?{backgroundColor:c,color:"white"}:{color:"#374151"}}>
-                  <span>{emoji}</span>
-                  <span className="flex-1">{cat}</span>
-                  <span className="opacity-50 text-xs">{count}</span>
+                <button key={cat} onClick={()=>{onSelect(cat);setOpen(false);}} className={ITEM(mainCat===cat)}>
+                  <span>{cat}</span>
+                  <span className="text-gray-400 text-xs tabular-nums">{count}</span>
                 </button>
               );
             })}
@@ -318,22 +332,18 @@ const SubCatDropdown = ({ mainCat, subCat, onSelect, cards, color }) => {
   if (subs.length===0) return null;
   return (
     <div className="relative" ref={ref}>
-      <button onClick={()=>setOpen(o=>!o)}
-        className="flex items-center gap-1.5 text-xs font-bold border rounded-xl px-3 py-1.5 whitespace-nowrap transition-all"
-        style={subCat&&subCat!=="전체"?{borderColor:color,backgroundColor:color+"15",color}:{borderColor:"#e5e7eb",backgroundColor:"white",color:"#374151"}}>
-        {subCat||"소분류"}
-        <svg className={`w-3 h-3 transition-transform ${open?"rotate-180":""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7"/></svg>
+      <button onClick={()=>setOpen(o=>!o)} className={FBTN} aria-expanded={open}>
+        <span className="text-gray-500 font-medium">소분류</span>{subCat||"전체"}
+        <Chev open={open}/>
       </button>
       {open&&(
-        <div className="absolute left-0 top-full mt-1.5 bg-white border border-gray-100 rounded-2xl shadow-xl z-50 w-44 overflow-hidden">
-          <div className="p-1.5">
+        <div className={MENU+" left-0 w-48"}>
+          <div>
             {subs.map(sub=>{
               const count = sub==="전체"?cards.filter(c=>c.mainCat===mainCat).length:cards.filter(c=>c.mainCat===mainCat&&c.subCat===sub).length;
               return (
-                <button key={sub} onClick={()=>{onSelect(sub);setOpen(false);}}
-                  className="w-full text-left flex items-center justify-between text-sm px-3 py-2 rounded-xl font-medium transition-colors"
-                  style={(subCat||"전체")===sub?{backgroundColor:color,color:"white"}:{color:"#374151"}}>
-                  <span>{sub}</span><span className="opacity-50 text-xs">{count}</span>
+                <button key={sub} onClick={()=>{onSelect(sub);setOpen(false);}} className={ITEM((subCat||"전체")===sub)}>
+                  <span>{sub}</span><span className="text-gray-400 text-xs tabular-nums">{count}</span>
                 </button>
               );
             })}
@@ -351,13 +361,11 @@ const TagFilter = ({ allTags, activeTag, setActiveTag }) => {
   const [open, setOpen] = useState(false);
   return (
     <div className="flex items-center gap-1.5 flex-wrap">
-      <button onClick={()=>setOpen(o=>!o)}
-        className={`flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-xl border transition-all ${activeTag?"border-gray-900 bg-gray-900 text-white":"border-gray-200 bg-white text-gray-500 hover:bg-gray-50"}`}>
-        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg>
-        {activeTag ? activeTag : "태그"}
-        {activeTag&&<button onClick={e=>{e.stopPropagation();setActiveTag("");}} className="ml-0.5 text-gray-400 hover:text-white">✕</button>}
-        <svg className={`w-3 h-3 transition-transform ${open?"rotate-180":""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7"/></svg>
+      <button onClick={()=>setOpen(o=>!o)} className={FBTN} aria-expanded={open}>
+        <span className="text-gray-500 font-medium">태그</span>{activeTag||"전체"}
+        <Chev open={open}/>
       </button>
+      {activeTag&&<button onClick={()=>setActiveTag("")} className="text-xs font-bold text-gray-500 hover:text-gray-900 px-1">태그 해제</button>}
       {open&&(
         <div className="flex flex-wrap gap-1.5">
           <button onClick={()=>{setActiveTag("");setOpen(false);}}
@@ -457,7 +465,7 @@ const ScriptModal = ({ item, onClose, onSave, geminiKey }) => {
           className="flex-1 p-5 text-sm text-gray-800 leading-relaxed outline-none resize-none placeholder-gray-300"
           style={{minHeight:"300px"}}/>
         <div className="p-4 border-t border-gray-100">
-          <button onClick={()=>{onSave(item.id,text);onClose();}} className="w-full py-2.5 text-gray-900 text-sm font-black rounded-2xl" style={{background:"#FF8C00"}}>저장</button>
+          <button onClick={()=>{onSave(item.id,text);onClose();}} className="w-full py-2.5 text-gray-900 text-sm font-black rounded-2xl" style={{background:"#FF6A00"}}>저장</button>
         </div>
       </div>
     </div>
@@ -480,7 +488,7 @@ const MemoModal = ({ item, onClose, onSave }) => {
           <textarea value={text} onChange={e=>setText(e.target.value)} rows={5} placeholder="소재 메모를 남겨보세요" className="w-full text-sm border border-gray-200 rounded-2xl px-4 py-3 outline-none resize-none"/>
           <div className="flex gap-2 mt-3">
             <button onClick={onClose} className="flex-1 py-2.5 rounded-2xl border border-gray-200 text-sm font-bold text-gray-500">취소</button>
-            <button onClick={()=>{onSave(item.id,text);onClose();}} className="flex-1 py-2.5 text-gray-900 text-sm font-black rounded-2xl" style={{background:"#FF8C00"}}>저장</button>
+            <button onClick={()=>{onSave(item.id,text);onClose();}} className="flex-1 py-2.5 text-gray-900 text-sm font-black rounded-2xl" style={{background:"#FF6A00"}}>저장</button>
           </div>
         </div>
       </div>
@@ -507,14 +515,14 @@ const TagModal = ({ item, onClose, onSave, allTags }) => {
             {allTags.map(tag=>(
               <button key={tag} onClick={()=>toggle(tag)}
                 className={`text-xs px-3 py-1.5 rounded-full font-bold transition-all ${selected.includes(tag)?"text-gray-900":"bg-gray-100 text-gray-500"}`}
-                style={selected.includes(tag)?{background:"#FF8C00"}:{}}>
+                style={selected.includes(tag)?{background:"#FF6A00"}:{}}>
                 {tag}
               </button>
             ))}
           </div>
           <div className="flex gap-2 mt-4">
             <button onClick={onClose} className="flex-1 py-2.5 rounded-2xl border border-gray-200 text-sm font-bold text-gray-500">취소</button>
-            <button onClick={()=>{onSave(item.id,selected);onClose();}} className="flex-1 py-2.5 text-gray-900 text-sm font-black rounded-2xl" style={{background:"#FF8C00"}}>저장</button>
+            <button onClick={()=>{onSave(item.id,selected);onClose();}} className="flex-1 py-2.5 text-gray-900 text-sm font-black rounded-2xl" style={{background:"#FF6A00"}}>저장</button>
           </div>
         </div>
       </div>
@@ -552,7 +560,7 @@ const MyViewsModal = ({ item, onClose, onSave }) => {
           )}
           <div className="flex gap-2">
             <button onClick={onClose} className="flex-1 py-2.5 rounded-2xl border border-gray-200 text-sm font-bold text-gray-500">취소</button>
-            <button onClick={()=>{onSave(item.id,views);onClose();}} className="flex-1 py-2.5 text-gray-900 text-sm font-black rounded-2xl" style={{background:"#FF8C00"}}>저장</button>
+            <button onClick={()=>{onSave(item.id,views);onClose();}} className="flex-1 py-2.5 text-gray-900 text-sm font-black rounded-2xl" style={{background:"#FF6A00"}}>저장</button>
           </div>
         </div>
       </div>
@@ -651,7 +659,7 @@ const SettingsModal = ({ apiKey, onSave, geminiKey, onSaveGemini, onClose, allTa
                           onKeyDown={e=>{if(e.key==="Enter"&&newSub.trim()){onAddSub(name,newSub.trim());setNewSub("");}}}
                           placeholder="소분류 추가..." className="flex-1 text-xs border border-gray-200 rounded-lg px-2 py-1.5 outline-none"/>
                         <button onClick={()=>{if(newSub.trim()){onAddSub(name,newSub.trim());setNewSub("");}}}
-                          className="px-2 py-1.5 rounded-lg text-xs font-black text-gray-900" style={{background:"#FF8C00"}}>추가</button>
+                          className="px-2 py-1.5 rounded-lg text-xs font-black text-gray-900" style={{background:"#FF6A00"}}>추가</button>
                       </div>
                     </div>
                   )}
@@ -673,7 +681,7 @@ const SettingsModal = ({ apiKey, onSave, geminiKey, onSaveGemini, onClose, allTa
                 ))}
               </div>
               <button onClick={()=>{if(newCatName.trim()){onAddCategory(newCatName.trim(),newCatEmoji,newCatColor);setNewCatName("");}}}
-                className="px-3 py-2 rounded-xl text-xs font-black text-gray-900 flex-shrink-0" style={{background:"#FF8C00"}}>추가</button>
+                className="px-3 py-2 rounded-xl text-xs font-black text-gray-900 flex-shrink-0" style={{background:"#FF6A00"}}>추가</button>
             </div>
           </div>
 
@@ -691,7 +699,7 @@ const SettingsModal = ({ apiKey, onSave, geminiKey, onSaveGemini, onClose, allTa
             <div className="flex gap-2">
               <input value={newTag} onChange={e=>setNewTag(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&newTag.trim()){onAddTag(newTag.trim());setNewTag("");}}}
                 placeholder="새 태그 추가..." className="flex-1 text-sm border border-gray-200 rounded-xl px-3 py-2 outline-none"/>
-              <button onClick={()=>{if(newTag.trim()){onAddTag(newTag.trim());setNewTag("");}}} className="px-3 py-2 rounded-xl text-xs font-black text-gray-900" style={{background:"#FF8C00"}}>추가</button>
+              <button onClick={()=>{if(newTag.trim()){onAddTag(newTag.trim());setNewTag("");}}} className="px-3 py-2 rounded-xl text-xs font-black text-gray-900" style={{background:"#FF6A00"}}>추가</button>
             </div>
           </div>
 
@@ -717,7 +725,7 @@ const SettingsModal = ({ apiKey, onSave, geminiKey, onSaveGemini, onClose, allTa
 
           <div className="flex gap-2">
             <button onClick={onClose} className="flex-1 py-3 rounded-2xl border border-gray-200 text-sm font-bold text-gray-500">취소</button>
-            <button onClick={()=>{onSave(key);onSaveGemini(gKey);onClose();}} className="flex-1 py-3 rounded-2xl text-sm font-black text-gray-900" style={{background:"#FF8C00"}}>저장</button>
+            <button onClick={()=>{onSave(key);onSaveGemini(gKey);onClose();}} className="flex-1 py-3 rounded-2xl text-sm font-black text-gray-900" style={{background:"#FF6A00"}}>저장</button>
           </div>
         </div>
       </div>
@@ -814,13 +822,13 @@ const ChannelFetchModal = ({ apiKey, onAdd, onClose, onRegisterChannel, refChann
               <label className="text-xs font-black text-gray-600 block mb-2">가져올 영상 수</label>
               <div className="flex gap-2">
                 {[10,20,30,50].map(n=>(
-                  <button key={n} onClick={()=>setMaxResults(n)} className={`flex-1 py-2 rounded-xl text-sm font-bold transition-all ${maxResults===n?"text-gray-900":"bg-gray-100 text-gray-500"}`} style={maxResults===n?{background:"#FF8C00"}:{}}>{n}개</button>
+                  <button key={n} onClick={()=>setMaxResults(n)} className={`flex-1 py-2 rounded-xl text-sm font-bold transition-all ${maxResults===n?"text-gray-900":"bg-gray-100 text-gray-500"}`} style={maxResults===n?{background:"#FF6A00"}:{}}>{n}개</button>
                 ))}
               </div>
             </div>
             {error&&<p className="text-sm text-red-500 font-medium bg-red-50 rounded-xl px-4 py-3">⚠️ {error}</p>}
             <button onClick={fetchVideos} disabled={loading||!channelUrl.trim()||!apiKey}
-              className="w-full py-3 rounded-2xl text-sm font-black text-gray-900 disabled:opacity-40" style={{background:"#FF8C00"}}>
+              className="w-full py-3 rounded-2xl text-sm font-black text-gray-900 disabled:opacity-40" style={{background:"#FF6A00"}}>
               {loading?"수집 중...":"🚀 영상 가져오기"}
             </button>
             {loading&&<div className="flex items-center justify-center gap-2 text-gray-400"><div className="w-4 h-4 rounded-full border-2 border-gray-200 border-t-gray-500 animate-spin"/><p className="text-xs">데이터 가져오는 중...</p></div>}
@@ -857,7 +865,7 @@ const ChannelFetchModal = ({ apiKey, onAdd, onClose, onRegisterChannel, refChann
             </div>
             <div className="p-4 border-t border-gray-100 space-y-2">
               <button onClick={addSelected} disabled={preview.filter(c=>c._selected).length===0}
-                className="w-full py-3 rounded-2xl text-sm font-black text-gray-900 disabled:opacity-40" style={{background:"#FF8C00"}}>
+                className="w-full py-3 rounded-2xl text-sm font-black text-gray-900 disabled:opacity-40" style={{background:"#FF6A00"}}>
                 ✅ {preview.filter(c=>c._selected).length}개 갤러리에 추가
               </button>
               {onRegisterChannel&&preview.length>0&&(
@@ -985,7 +993,7 @@ const VideoAddModal = ({ onAdd, onClose, apiKey, cards }) => {
                 className="flex-1 text-sm border border-gray-200 rounded-xl px-3 py-2.5 outline-none focus:border-gray-400"/>
               <button onClick={fetchMeta} disabled={fetching||!url.trim()}
                 className="px-3 py-2.5 rounded-xl text-xs font-black text-gray-900 disabled:opacity-40 flex-shrink-0"
-                style={{background:"#FF8C00"}}>
+                style={{background:"#FF6A00"}}>
                 {fetching?<div className="w-4 h-4 rounded-full border-2 border-gray-300 border-t-gray-700 animate-spin"/>:"자동완성"}
               </button>
             </div>
@@ -1020,7 +1028,7 @@ const VideoAddModal = ({ onAdd, onClose, apiKey, cards }) => {
 
           <button onClick={handleAdd} disabled={!url.trim()||!title.trim()}
             className="w-full py-3 rounded-2xl text-sm font-black text-gray-900 disabled:opacity-40"
-            style={{background:"#FF8C00"}}>
+            style={{background:"#FF6A00"}}>
             ✅ 갤러리에 추가
           </button>
         </div>
@@ -1088,7 +1096,7 @@ const CategoryAutoFetchModal = ({ apiKey, onAdd, onClose }) => {
               <div className="flex gap-2">
                 {[10,20,30,50].map(n=>(
                   <button key={n} onClick={()=>setMaxResults(n)} className="flex-1 py-2 rounded-xl text-sm font-bold transition-all"
-                    style={maxResults===n?{background:"#FF8C00",color:"#111"}:{backgroundColor:"#f3f4f6",color:"#6b7280"}}>
+                    style={maxResults===n?{background:"#FF6A00",color:"#111"}:{backgroundColor:"#f3f4f6",color:"#6b7280"}}>
                     {n}개
                   </button>
                 ))}
@@ -1098,7 +1106,7 @@ const CategoryAutoFetchModal = ({ apiKey, onAdd, onClose }) => {
             {!apiKey&&<p className="text-xs text-yellow-700 bg-yellow-50 rounded-xl px-4 py-3">⚠️ API 키를 먼저 ⚙️ 설정에서 등록해주세요</p>}
             <button onClick={fetchTrending} disabled={loading||!apiKey}
               className="w-full py-3 rounded-2xl text-sm font-black text-gray-900 disabled:opacity-40"
-              style={{background:"#FF8C00"}}>
+              style={{background:"#FF6A00"}}>
               {loading?"수집 중...":"🚀 한국 인기 급상승 가져오기"}
             </button>
             {loading&&<div className="flex items-center justify-center gap-2 text-gray-400"><div className="w-4 h-4 rounded-full border-2 border-gray-200 border-t-gray-500 animate-spin"/><p className="text-xs">YouTube 급상승 데이터 가져오는 중...</p></div>}
@@ -1137,7 +1145,7 @@ const CategoryAutoFetchModal = ({ apiKey, onAdd, onClose }) => {
             <div className="p-4 border-t border-gray-100">
               <button onClick={addSelected} disabled={preview.filter(c=>c._selected).length===0}
                 className="w-full py-3 rounded-2xl text-sm font-black text-gray-900 disabled:opacity-40"
-                style={{background:"#FF8C00"}}>
+                style={{background:"#FF6A00"}}>
                 ✅ {preview.filter(c=>c._selected).length}개 갤러리에 추가
               </button>
             </div>
@@ -1161,31 +1169,25 @@ const GENRES = ["스릴러","코미디","로맨스","드라마","예능","역사
 // ─────────────────────────────────────────────
 // 다중선택 태그 필터 (접힘/펼침, 기본값 전체)
 // ─────────────────────────────────────────────
-const MultiChipFilter = ({ label, icon, options, selected, setSelected }) => {
+const MultiChipFilter = ({ label, options, selected, setSelected }) => {
   const { open, setOpen, ref } = useDropdown();
   const allSelected = selected.length === 0;
   const toggle = (val) => setSelected(prev => prev.includes(val) ? prev.filter(v=>v!==val) : [...prev, val]);
+  const cur = allSelected ? "전체" : selected.length===1 ? (options.find(o=>o.value===selected[0])?.label||selected[0]) : `${selected.length}개 선택`;
   return (
     <div className="relative" ref={ref}>
-      <button onClick={()=>setOpen(o=>!o)}
-        className={`flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl border transition-all ${!allSelected?"border-gray-900 bg-gray-900 text-white":"border-gray-200 bg-white text-gray-500 hover:bg-gray-50"}`}>
-        <span>{icon}</span>
-        <span>{label}{!allSelected && ` · ${selected.length}`}</span>
-        <svg className={`w-3 h-3 transition-transform ${open?"rotate-180":""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7"/></svg>
+      <button onClick={()=>setOpen(o=>!o)} className={FBTN} aria-expanded={open}>
+        <span className="text-gray-500 font-medium">{label}</span>{cur}<Chev open={open}/>
       </button>
       {open&&(
-        <div className="absolute z-20 top-full left-0 mt-2 p-2.5 bg-white rounded-2xl shadow-xl border border-gray-100 flex flex-wrap gap-1.5" style={{minWidth:"240px", maxWidth:"300px"}}>
-          <button onClick={()=>setSelected([])}
-            className={`text-xs px-2.5 py-1 rounded-xl font-bold transition-all ${allSelected?"bg-gray-900 text-white":"bg-gray-100 text-gray-500 hover:bg-gray-200"}`}>
-            전체
-          </button>
+        <div className={MENU+" left-0 w-52"}>
+          <button onClick={()=>setSelected([])} className={ITEM(allSelected)}><span>전체</span></button>
           {options.map(opt=>{
             const active = selected.includes(opt.value);
             return (
-              <button key={opt.value} onClick={()=>toggle(opt.value)}
-                className="text-xs px-2.5 py-1 rounded-xl font-bold transition-all"
-                style={active?{background:opt.color||"#111827",color:"white"}:{background:"#f3f4f6",color:"#6b7280"}}>
-                {active&&"✓ "}{opt.label}{opt.count!==undefined?` ${opt.count}`:""}
+              <button key={opt.value} onClick={()=>toggle(opt.value)} className={ITEM(active)} aria-pressed={active}>
+                <span>{active?"✓ ":""}{opt.label}</span>
+                {opt.count!==undefined&&<span className="text-gray-400 text-xs tabular-nums">{opt.count}</span>}
               </button>
             );
           })}
@@ -1195,7 +1197,7 @@ const MultiChipFilter = ({ label, icon, options, selected, setSelected }) => {
   );
 };
 
-const GukbapTab = () => {
+const GukbapTab = ({ onSeatCheck }) => {
   const REPO = "100hoone/zeroclip";
   const FILE = "gukbap.json";
   const LS_KEY = "gukbap_list";
@@ -1315,126 +1317,120 @@ const GukbapTab = () => {
   const SAFETY_COLOR = {"안전":"#22c55e","주의":"#f59e0b","위험":"#ef4444"};
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-6">
+    <main className="max-w-7xl mx-auto px-4 py-7">
       {/* 헤더 */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
         <div>
-          <h2 className="text-xl font-black text-gray-900">🍚 국밥리스트</h2>
-          <p className="text-xs text-gray-400 mt-0.5">귤쌤이 직접 선별한 제작 안전 작품 모음</p>
+          <h1 className="text-[28px] font-extrabold tracking-tight text-gray-900 leading-tight">국밥리스트</h1>
+          <p className="text-sm text-gray-500 mt-1">귤쌤이 고른 작품과 위험도예요. 들어가기 전에 자리 체크로 최근 한 달을 확인하세요.</p>
         </div>
         <div className="flex gap-2 items-center">
-          {syncing&&<span className="text-xs text-gray-400">동기화 중...</span>}
+          {syncing&&<span className="text-xs text-gray-500">불러오는 중...</span>}
           {isAdmin && (
             <>
               <button onClick={()=>{setEditItem(null);setForm({title:"",genre:"스릴러",producer:"",distributor:"",platform:"",safety:"안전",memo:"",thumbnail:""});setShowForm(true);}}
-                className="text-xs font-black px-4 py-1.5 rounded-xl text-white" style={{background:"#FF8C00"}}>
+                className="h-10 px-4 rounded-[10px] text-sm font-bold" style={{background:OR,color:"#111"}}>
                 + 작품 추가
               </button>
-              <button onClick={()=>setIsAdmin(false)} className="text-xs font-bold px-3 py-1.5 rounded-xl text-gray-400 bg-gray-100">로그아웃</button>
+              <button onClick={()=>setIsAdmin(false)} className="h-10 px-4 rounded-[10px] text-sm font-bold text-gray-600 border border-gray-200 bg-white">로그아웃</button>
             </>
           )}
         </div>
       </div>
 
-      {/* 필터: 장르별 / 위험도 - 접힘형 다중선택 + 검색 + 새로고침 */}
+      <div className="bg-white border border-gray-200 rounded-xl px-4 py-3 mb-5 text-sm text-gray-700 flex flex-wrap gap-x-5 gap-y-1">
+        <span><b className="text-emerald-700">양호</b> OTT 오리지널</span>
+        <span><b className="text-amber-700">주의</b> 일반 배급 · 위험 배급사나 지상파와 공동 제작·배급</span>
+        <span><b className="text-red-700">위험</b> KT알파 · 뉴 계열 · 지상파 · CJ 드라마</span>
+      </div>
+
+      {/* 필터 */}
       {list.length>0&&(
-        <div className="flex gap-2 mb-6 flex-wrap items-center">
+        <div className="flex gap-2 mb-5 flex-wrap items-center">
           <MultiChipFilter
-            label="장르별"
-            icon="🎬"
+            label="위험도"
+            options={["안전","주의","위험"].map(s=>({ value:s, label:SAFETY_LABEL[s], count:list.filter(i=>i.safety===s).length }))}
+            selected={filterSafety}
+            setSelected={setFilterSafety}
+          />
+          <MultiChipFilter
+            label="장르"
             options={genres.map(g=>({ value:g, label:g, count:list.filter(i=>i.genre===g).length }))}
             selected={filterGenre}
             setSelected={setFilterGenre}
           />
-          <MultiChipFilter
-            label="위험도"
-            icon="🚦"
-            options={["안전","주의","위험"].map(s=>({ value:s, label:s, color:SAFETY_COLOR[s], count:list.filter(i=>i.safety===s).length }))}
-            selected={filterSafety}
-            setSelected={setFilterSafety}
-          />
-          <div className="relative" style={{width:"130px"}}>
-            <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-            <input type="text" placeholder="검색" value={search} onChange={e=>setSearch(e.target.value)}
-              className="w-full pl-7 pr-6 py-1.5 text-xs bg-gray-100 rounded-xl border-0 outline-none focus:bg-gray-200 transition-colors placeholder-gray-400"/>
+          <div className="relative">
+            <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            <label htmlFor="gb-search" className="sr-only">작품·제작사 검색</label>
+            <input id="gb-search" type="text" placeholder="작품·제작사 검색" value={search} onChange={e=>setSearch(e.target.value)}
+              className="h-10 w-52 pl-9 pr-8 text-sm bg-white rounded-[10px] border border-gray-200 outline-none focus:border-gray-400 placeholder-gray-400"/>
             {search&&(
-              <button onClick={()=>setSearch("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs">✕</button>
+              <button onClick={()=>setSearch("")} aria-label="검색어 지우기" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 text-xs">✕</button>
             )}
           </div>
-          <button onClick={syncFromGitHub} disabled={syncing} title="새로고침" className="text-xs font-bold px-3 py-1.5 rounded-xl text-gray-400 bg-gray-100 hover:bg-gray-200 disabled:opacity-40">🔄</button>
+          <button onClick={syncFromGitHub} disabled={syncing} className={FBTN+" disabled:opacity-40"}>새로고침</button>
+          <span className="text-xs text-gray-500 tabular-nums">{filtered.length}개</span>
         </div>
       )}
 
       {/* 카드 그리드 */}
       {syncing && list.length === 0 ? (
         <div className="flex flex-col items-center py-24">
-          <div className="w-8 h-8 rounded-full border-4 border-gray-200 border-t-orange-400 animate-spin mb-3"/>
-          <p className="text-sm text-gray-400">목록 불러오는 중...</p>
+          <div className="w-8 h-8 rounded-full border-4 border-gray-200 border-t-orange-500 animate-spin mb-3"/>
+          <p className="text-sm text-gray-500">목록 불러오는 중...</p>
         </div>
       ) : filtered.length===0 ? (
-        <div className="flex flex-col items-center py-24 text-gray-300">
-          <span className="text-5xl mb-3">🍚</span>
-          {list.length>0 ? (
-            <>
-              <p className="font-bold text-gray-400">검색/필터 조건에 맞는 작품이 없어요</p>
-              <p className="text-sm text-gray-300 mt-1">검색어나 태그를 바꿔보세요</p>
-            </>
-          ) : (
-            <>
-              <p className="font-bold text-gray-400">아직 등록된 작품이 없어요</p>
-              {isAdmin&&<p className="text-sm text-gray-300 mt-1">+ 작품 추가 버튼으로 등록해보세요</p>}
-            </>
-          )}
+        <div className="flex flex-col items-center py-24 bg-white border border-gray-200 rounded-xl text-center">
+          <p className="font-bold text-gray-900">{list.length>0?"조건에 맞는 작품이 없어요":"아직 등록된 작품이 없어요"}</p>
+          {list.length>0&&<p className="text-sm text-gray-500 mt-1">검색어나 필터를 바꿔보세요</p>}
         </div>
       ) : (
-        <div className="grid gap-5" style={{gridTemplateColumns:"repeat(auto-fill,minmax(160px,1fr))"}}>
+        <div className="grid gap-4" style={{gridTemplateColumns:"repeat(auto-fill,minmax(180px,1fr))",alignItems:"stretch"}}>
           {filtered.map(item=>(
-            <div key={item.id} className="group cursor-pointer" onClick={()=>setSelected(selected?.id===item.id?null:item)}>
-              <div className="relative rounded-2xl overflow-hidden mb-3 shadow-sm" style={{aspectRatio:"2/3"}}>
+            <article key={item.id} className="group bg-white border border-gray-200 rounded-xl p-3 flex flex-col gap-2.5 hover:shadow-lg transition-shadow">
+              <button onClick={()=>setSelected(selected?.id===item.id?null:item)} className="relative rounded-lg overflow-hidden bg-gray-800 block" style={{aspectRatio:"2/3"}} aria-label={`${item.title} 자세히`}>
                 {item.thumbnail ? (
-                  <img src={item.thumbnail} className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-105"/>
+                  <img src={item.thumbnail} alt="" loading="lazy" onError={e=>{e.currentTarget.style.display="none";}} className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-105"/>
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center text-5xl bg-gray-100">🎬</div>
+                  <div className="w-full h-full flex items-end p-3 bg-gradient-to-b from-gray-600 to-gray-900"><span className="text-white font-bold text-left">{item.title}</span></div>
                 )}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent"/>
-                <div className="absolute top-2 left-2">
-                  {item.genre&&<span className="text-xs font-black px-2 py-0.5 rounded-lg text-white" style={{background:"rgba(0,0,0,0.6)"}}>{item.genre}</span>}
-                </div>
-                <div className="absolute top-2 right-2">
-                  <span className="text-xs font-black px-2 py-0.5 rounded-lg text-white" style={{background:SAFETY_COLOR[item.safety]||"#22c55e"}}>{item.safety}</span>
-                </div>
                 {isAdmin&&(
-                  <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/30">
-                    <button onClick={e=>{e.stopPropagation();openEdit(item);}} className="text-xs font-black px-3 py-1.5 rounded-xl text-white" style={{background:"#FF8C00"}}>✏️ 수정</button>
-                  </div>
+                  <span onClick={e=>{e.stopPropagation();openEdit(item);}} className="absolute top-2 right-2 text-xs font-bold px-2 py-1 rounded-md" style={{background:OR,color:"#111"}}>수정</span>
                 )}
+              </button>
+              <div className="flex flex-col gap-1">
+                <span className={`self-start text-xs font-bold px-2 py-0.5 rounded-md ${SAFETY_STYLE[item.safety]||SAFETY_STYLE["안전"]}`}>{SAFETY_LABEL[item.safety]||item.safety}</span>
+                <span className="text-xs text-gray-500 truncate h-4">{item.memo&&item.memo.length<=24?item.memo:(/쇼박스/.test((item.producer||"")+(item.distributor||""))?"1분 30초 미만이면 양호":"")}</span>
               </div>
-              <p className="text-sm font-black text-gray-900 leading-snug mb-0.5">{item.title}</p>
-              {item.producer&&<p className="text-xs text-gray-500">제작 {item.producer}</p>}
-              {item.distributor&&<p className="text-xs text-gray-500">배급 {item.distributor}</p>}
-            </div>
+              <div>
+                <p className="text-[15px] font-bold text-gray-900 leading-snug line-clamp-2" style={{minHeight:"2.6em"}}>{item.title}</p>
+                <p className="text-xs text-gray-500 truncate mt-0.5">{[item.genre,item.distributor].filter(Boolean).join(" · ")}</p>
+              </div>
+              <button onClick={()=>onSeatCheck&&onSeatCheck(item.title)} className="mt-auto h-10 rounded-[10px] border border-gray-200 bg-white text-sm font-bold text-gray-900 hover:border-gray-400">자리 체크</button>
+            </article>
           ))}
         </div>
       )}
 
       {/* 하단 상세 */}
       {selected&&(
-        <div className="fixed inset-x-0 bottom-0 z-40 p-4 pb-6" style={{background:"linear-gradient(to top, white 85%, transparent)"}}>
-          <div className="max-w-2xl mx-auto bg-white rounded-3xl p-5 shadow-xl border border-gray-100">
+        <div className="fixed inset-x-0 bottom-0 z-40 p-4 pb-6">
+          <div className="max-w-2xl mx-auto bg-white rounded-2xl p-5 shadow-2xl border border-gray-200">
             <div className="flex gap-4">
-              {selected.thumbnail&&<img src={selected.thumbnail} className="w-16 h-24 object-cover object-top rounded-xl flex-shrink-0"/>}
+              {selected.thumbnail&&<img src={selected.thumbnail} alt="" className="w-16 h-24 object-cover object-top rounded-lg flex-shrink-0"/>}
               <div className="flex-1 min-w-0">
                 <div className="flex items-start justify-between gap-2 mb-2">
-                  <p className="text-base font-black text-gray-900">{selected.title}</p>
-                  <button onClick={()=>setSelected(null)} className="text-gray-400 hover:text-gray-700 text-lg flex-shrink-0">✕</button>
+                  <p className="text-base font-bold text-gray-900">{selected.title}</p>
+                  <button onClick={()=>setSelected(null)} aria-label="닫기" className="text-gray-400 hover:text-gray-700 text-lg flex-shrink-0">✕</button>
                 </div>
                 <div className="flex flex-wrap gap-1.5 mb-2">
-                  <span className="text-xs font-black px-2 py-0.5 rounded-full text-white" style={{background:SAFETY_COLOR[selected.safety]||"#22c55e"}}>한줄평: {selected.safety}</span>
-                  <span className="text-xs px-2 py-0.5 rounded-full font-bold bg-orange-50 text-orange-500">{selected.genre}</span>
+                  <span className={`text-xs font-bold px-2 py-0.5 rounded-md ${SAFETY_STYLE[selected.safety]||SAFETY_STYLE["안전"]}`}>{SAFETY_LABEL[selected.safety]||selected.safety}</span>
+                  {selected.genre&&<span className="text-xs px-2 py-0.5 rounded-md font-bold bg-gray-100 text-gray-700">{selected.genre}</span>}
                 </div>
-                {selected.producer&&<p className="text-xs text-gray-500">제작사: {selected.producer}</p>}
-                {selected.distributor&&<p className="text-xs text-gray-500">배급사: {selected.distributor}</p>}
-                {selected.memo&&<p className="text-xs text-gray-500 mt-2 leading-relaxed">{selected.memo}</p>}
+                {selected.producer&&<p className="text-sm text-gray-600">제작 {selected.producer}</p>}
+                {selected.distributor&&<p className="text-sm text-gray-600">배급 {selected.distributor}</p>}
+                {selected.memo&&<p className="text-sm text-gray-600 mt-2 leading-relaxed">{selected.memo}</p>}
+                <button onClick={()=>onSeatCheck&&onSeatCheck(selected.title)} className="mt-3 h-10 px-4 rounded-[10px] text-sm font-bold" style={{background:OR,color:"#111"}}>이 작품 자리 체크</button>
               </div>
             </div>
           </div>
@@ -1452,7 +1448,7 @@ const GukbapTab = () => {
               placeholder="GitHub 토큰 (ghp_...)" className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm outline-none font-mono"/>
             <p className="text-xs text-gray-400">토큰은 이 브라우저에만 저장돼요</p>
             <div className="flex gap-2">
-              <button onClick={handleLogin} className="flex-1 py-2.5 rounded-xl text-sm font-black text-white" style={{background:"#FF8C00"}}>입장</button>
+              <button onClick={handleLogin} className="flex-1 py-2.5 rounded-xl text-sm font-black text-white" style={{background:"#FF6A00"}}>입장</button>
               <button onClick={()=>setShowLogin(false)} className="flex-1 py-2.5 rounded-xl text-sm font-bold text-gray-500 bg-gray-100">취소</button>
             </div>
           </div>
@@ -1489,10 +1485,10 @@ const GukbapTab = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs font-black text-gray-600 block mb-1">안전도</label>
+                  <label className="text-xs font-black text-gray-600 block mb-1">위험도</label>
                   <select value={form.safety} onChange={e=>setForm(p=>({...p,safety:e.target.value}))}
                     className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none bg-white">
-                    {["안전","주의","위험"].map(s=><option key={s}>{s}</option>)}
+                    {["안전","주의","위험"].map(s=><option key={s} value={s}>{SAFETY_LABEL[s]}</option>)}
                   </select>
                 </div>
               </div>
@@ -1504,7 +1500,7 @@ const GukbapTab = () => {
               </div>
               <div className="flex gap-2 pt-1">
                 <button onClick={()=>adminAction(editItem?"edit":"add",form,editItem?.id)} disabled={!form.title.trim()||saving}
-                  className="flex-1 py-2.5 rounded-xl text-sm font-black text-white disabled:opacity-40" style={{background:"#FF8C00"}}>
+                  className="flex-1 py-2.5 rounded-xl text-sm font-black text-white disabled:opacity-40" style={{background:"#FF6A00"}}>
                   {saving?"저장 중...":editItem?"수정 완료":"추가"}
                 </button>
                 {editItem&&<button onClick={()=>{if(window.confirm("삭제할까요?"))adminAction("delete",null,editItem.id);}} disabled={saving}
@@ -1514,11 +1510,142 @@ const GukbapTab = () => {
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 };
 
-const ChannelsTab = ({ cards, refChannels, saveRefChannels, apiKey, onBulkCatChange, onDeleteChannel, onFilterChannel }) => {
+// ─────────────────────────────────────────────
+// 자리 체크: 최근 30일 동안 이 작품으로 올라온 쇼츠
+// (search.list는 1번에 사용량 100이라 같은 검색은 이 브라우저 세션 동안 다시 쓰지 않음)
+// ─────────────────────────────────────────────
+const SeatCheckTab = ({ apiKey, query, setQuery, onOpenSettings }) => {
+  const [input, setInput]   = useState(query||"");
+  const [state, setState]   = useState("idle"); // idle | loading | done | error
+  const [rows, setRows]     = useState([]);
+  const [err, setErr]       = useState("");
+  const [asked, setAsked]   = useState("");
+
+  const run = async (q) => {
+    q = (q||"").trim();
+    if (!q) return;
+    setQuery(q); setAsked(q);
+    if (!apiKey||!apiKey.startsWith("AIza")) { setState("error"); setErr("nokey"); return; }
+    const cacheKey = "gb_seat_"+q;
+    try { const c = JSON.parse(sessionStorage.getItem(cacheKey)||"null"); if (c) { setRows(c); setState("done"); return; } } catch {}
+    setState("loading"); setErr("");
+    try {
+      const after = new Date(Date.now()-30*86400000).toISOString();
+      const sr = await fetch(`https://www.googleapis.com/youtube/v3/search?part=id&type=video&videoDuration=short&order=viewCount&maxResults=30&regionCode=KR&relevanceLanguage=ko&publishedAfter=${encodeURIComponent(after)}&q=${encodeURIComponent(q)}&key=${apiKey}`);
+      const sd = await sr.json();
+      if (sd.error) throw new Error(sd.error.errors?.[0]?.reason==="quotaExceeded"?"quota":sd.error.message);
+      const ids = (sd.items||[]).map(i=>i.id?.videoId).filter(Boolean);
+      let list = [];
+      if (ids.length) {
+        const vr = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&id=${ids.join(",")}&key=${apiKey}`);
+        const vd = await vr.json();
+        if (vd.error) throw new Error(vd.error.message);
+        const words = q.replace(/\s+/g,"").toLowerCase();
+        list = (vd.items||[]).map(v=>{
+          const views = parseInt(v.statistics?.viewCount||0);
+          const days = Math.max(1, Math.round((Date.now()-new Date(v.snippet.publishedAt))/86400000));
+          const text = (v.snippet.title+" "+(v.snippet.tags||[]).join(" ")+" "+(v.snippet.description||"").slice(0,300)).replace(/\s+/g,"").toLowerCase();
+          return { id:v.id, title:v.snippet.title, channel:v.snippet.channelTitle, thumb:v.snippet.thumbnails?.medium?.url||"", views, days, perDay:Math.round(views/days), match:text.includes(words) };
+        }).filter(r=>r.match).sort((a,b)=>b.views-a.views);
+      }
+      try { sessionStorage.setItem(cacheKey, JSON.stringify(list)); } catch {}
+      setRows(list); setState("done");
+    } catch(e) {
+      setErr(e.message==="quota"?"quota":e.message); setState("error");
+    }
+  };
+
+  useEffect(()=>{ if (query) { setInput(query); run(query); } // 국밥리스트에서 넘어오면 바로 확인
+  },[]);
+
+  const chCount = new Set(rows.map(r=>r.channel)).size;
+  const fresh = rows.filter(r=>r.days<=7).length;
+  const verdict = rows.length<=4
+    ? { t:"들어갈 만한 자리예요", d:"최근 한 달 동안 이 작품으로 올라온 쇼츠가 적어요.", c:"border-emerald-600 bg-emerald-50 text-emerald-900" }
+    : rows.length<=12
+    ? { t:"몇 채널이 이미 다뤘어요", d:"조회수가 높은 영상과 겹치지 않는 장면을 고르세요.", c:"border-amber-500 bg-amber-50 text-amber-900" }
+    : { t:"자리가 많이 찼어요", d:"최근 한 달 동안 올라온 영상이 많아요. 다른 작품을 먼저 보는 걸 추천해요.", c:"border-red-500 bg-red-50 text-red-900" };
+
+  return (
+    <main className="max-w-7xl mx-auto px-4 py-7">
+      <h1 className="text-[28px] font-extrabold tracking-tight text-gray-900 leading-tight">자리 체크</h1>
+      <p className="text-sm text-gray-500 mt-1">유튜브 전체에서 최근 30일 동안 이 작품으로 올라온 쇼츠를 찾아봐요.</p>
+
+      <form className="mt-5 bg-white border border-gray-200 rounded-xl p-3 flex flex-wrap gap-2 items-center" onSubmit={e=>{e.preventDefault();run(input);}}>
+        <label htmlFor="seat-q" className="text-sm font-bold text-gray-900 pl-1">작품명</label>
+        <input id="seat-q" value={input} onChange={e=>setInput(e.target.value)} placeholder="예: 경성크리처"
+          className="flex-1 min-w-[200px] h-11 px-3 text-base font-bold border border-gray-200 rounded-[10px] outline-none focus:border-gray-400"/>
+        <button type="submit" disabled={state==="loading"||!input.trim()} className="h-11 px-5 rounded-[10px] text-sm font-extrabold disabled:opacity-50" style={{background:OR,color:"#111"}}>
+          {state==="loading"?"찾는 중...":"자리 확인"}
+        </button>
+      </form>
+      <p className="text-xs text-gray-500 mt-2">한 번 확인할 때 유튜브 무료 사용량을 100 써요 (하루 약 100번까지). 같은 작품은 다시 열어도 사용량이 들지 않아요.</p>
+
+      {state==="error"&&(
+        <div className="mt-5 bg-white border border-red-200 rounded-xl p-4 text-sm">
+          {err==="nokey"
+            ? <span>유튜브 API 키가 필요해요. <button onClick={onOpenSettings} className="font-bold text-orange-700 hover:underline">설정에서 연결하기</button></span>
+            : err==="quota"
+            ? <span>오늘 유튜브 무료 사용량을 다 썼어요. 매일 오후 4~5시(한국 시간)에 초기화돼요. 그 전에는 <a className="font-bold text-orange-700 hover:underline" href={ytMonthSearch(asked)} target="_blank" rel="noopener noreferrer">유튜브에서 직접 보기</a>를 써주세요.</span>
+            : <span>확인 중에 문제가 생겼어요: {err}</span>}
+        </div>
+      )}
+
+      {state==="done"&&(
+        <>
+          <div className="grid gap-3 mt-5" style={{gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))"}}>
+            {[["최근 30일 올라온 쇼츠",rows.length,"개"],["이 작품을 올린 채널",chCount,"곳"],["최근 7일 안에 올라옴",fresh,"개"]].map(([l,v,u])=>(
+              <div key={l} className="bg-white border border-gray-200 rounded-xl p-4">
+                <p className="text-xs font-bold text-gray-500">{l}</p>
+                <p className="text-3xl font-extrabold text-gray-900 mt-1 tabular-nums">{v}<span className="text-sm font-bold text-gray-500"> {u}</span></p>
+              </div>
+            ))}
+          </div>
+          <section className={`mt-3 border-2 rounded-xl p-4 ${verdict.c}`}>
+            <p className="text-lg font-extrabold">{verdict.t}</p>
+            <p className="text-sm mt-0.5">{verdict.d}</p>
+          </section>
+          <section className="mt-3 bg-white border border-gray-200 rounded-xl p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <h2 className="text-base font-extrabold text-gray-900">"{asked}" 최근 30일 쇼츠</h2>
+              <a href={ytMonthSearch(asked)} target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-orange-700 hover:underline">유튜브에서 직접 보기</a>
+            </div>
+            {rows.length===0 ? <p className="text-sm text-gray-500 py-6 text-center">이 작품명이 들어간 쇼츠를 찾지 못했어요.</p> : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm min-w-[620px]">
+                  <thead><tr className="text-left text-xs text-gray-500 border-b border-gray-200">
+                    <th className="py-2 font-bold" colSpan={2}>영상</th><th className="py-2 font-bold text-right">올린 지</th><th className="py-2 font-bold text-right">조회수</th><th className="py-2 font-bold text-right pr-1">하루 평균</th>
+                  </tr></thead>
+                  <tbody>{rows.map(r=>(
+                    <tr key={r.id} className="border-b border-gray-100 last:border-0">
+                      <td className="py-2 w-24"><a href={`https://www.youtube.com/shorts/${r.id}`} target="_blank" rel="noopener noreferrer"><img src={r.thumb} alt="" className="w-20 h-12 object-cover rounded-md bg-gray-200"/></a></td>
+                      <td className="py-2 pr-3 min-w-0"><a href={`https://www.youtube.com/shorts/${r.id}`} target="_blank" rel="noopener noreferrer" className="font-bold text-gray-900 hover:underline line-clamp-1">{r.title}</a><span className="text-xs text-gray-500">{r.channel}</span></td>
+                      <td className="py-2 text-right whitespace-nowrap tabular-nums">{r.days}일</td>
+                      <td className="py-2 text-right whitespace-nowrap tabular-nums">{fmtViews(r.views)}</td>
+                      <td className="py-2 text-right whitespace-nowrap tabular-nums font-extrabold pr-1">{fmtViews(r.perDay)}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
+      )}
+      {state==="idle"&&(
+        <div className="mt-5 bg-white border border-gray-200 rounded-xl p-6 text-sm text-gray-600">
+          국밥리스트에서 작품의 <b>자리 체크</b>를 누르거나, 위에 작품명을 넣고 확인하세요.
+        </div>
+      )}
+    </main>
+  );
+};
+
+const ChannelsTab = ({ cards, refChannels, saveRefChannels, apiKey, onBulkCatChange, onDeleteChannel, onFilterChannel, onAddChannel, onSync, syncing, lastSynced }) => {
+  const catDD = useDropdown();
   const [selectedCh, setSelectedCh]     = useState(null);
   const [editingCh, setEditingCh]       = useState(null);
   const [bulkMainCat, setBulkMainCat]   = useState("전체");
@@ -1642,7 +1769,7 @@ const ChannelsTab = ({ cards, refChannels, saveRefChannels, apiKey, onBulkCatCha
                   onBulkCatChange(selectedCh, bulkMainCat, bulkSubCats);
                   setEditingCh(null);
                 }}
-                className="px-4 py-2 rounded-xl text-xs font-black text-gray-900" style={{background:"#FF8C00"}}>
+                className="px-4 py-2 rounded-xl text-xs font-black text-gray-900" style={{background:"#FF6A00"}}>
                 ✅ "{selectedCh}" {selectedCards.length}개 카드에만 적용
               </button>
               <button onClick={()=>setEditingCh(null)} className="px-4 py-2 rounded-xl text-xs font-bold text-gray-500 bg-gray-100">취소</button>
@@ -1682,63 +1809,48 @@ const ChannelsTab = ({ cards, refChannels, saveRefChannels, apiKey, onBulkCatCha
   }
 
   // ── 채널 목록 뷰 ──
+  const catCount = cat => cat==="전체"?channels.length:(catStats[cat]||0);
   return (
-    <div className="max-w-7xl mx-auto px-4 py-5 space-y-4">
-
-      {/* 미니 대시보드 */}
-      <div className="bg-white rounded-2xl p-4 shadow-sm">
-        <p className="text-xs font-black text-gray-500 mb-3">카테고리별 채널 현황</p>
-        <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-          <div className="text-center p-2 bg-gray-50 rounded-xl">
-            <p className="text-lg font-black text-gray-900">{channels.length}</p>
-            <p className="text-xs text-gray-400 mt-0.5">전체</p>
-          </div>
-          {Object.entries(catStats).sort((a,b)=>b[1]-a[1]).map(([cat,cnt])=>{
-            const color = TAXONOMY[cat]?.color||"#888";
-            return (
-              <div key={cat} className="text-center p-2 rounded-xl cursor-pointer hover:opacity-80 transition-opacity"
-                style={{backgroundColor:color+"15"}} onClick={()=>setFilterCat(filterCat===cat?"전체":cat)}>
-                <p className="text-lg font-black" style={{color}}>{cnt}</p>
-                <p className="text-xs mt-0.5 font-medium truncate" style={{color}}>{TAXONOMY[cat]?.emoji} {cat}</p>
-              </div>
-            );
-          })}
+    <main className="max-w-7xl mx-auto px-4 py-7 space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-[28px] font-extrabold tracking-tight text-gray-900 leading-tight">레퍼런스 채널</h1>
+          <p className="text-sm text-gray-500 mt-1">작품 리스트가 아니라 채널 리스트가 자산이에요. 자동 업데이트 채널 {refChannels.length}곳{lastSynced?` · 마지막 업데이트 ${calcDaysAgoText(lastSynced)}`:""}</p>
+        </div>
+        <div className="flex gap-2">
+          {refChannels.length>0&&<button onClick={onSync} disabled={syncing} className="h-10 px-4 rounded-[10px] border border-gray-200 bg-white text-sm font-bold text-gray-900 hover:border-gray-400 disabled:opacity-50">{syncing?"업데이트 중...":"새 영상 업데이트"}</button>}
+          <button onClick={onAddChannel} className="h-10 px-4 rounded-[10px] bg-gray-900 text-white text-sm font-bold hover:bg-black">채널 추가</button>
         </div>
       </div>
 
-      {/* 검색 + 카테고리 필터 탭 */}
-      <div className="flex items-center gap-3 flex-wrap">
-        <input value={chSearch} onChange={e=>setChSearch(e.target.value)}
-          placeholder="채널 검색..."
-          className="flex-1 min-w-[160px] text-sm border border-gray-200 rounded-2xl px-4 py-2.5 outline-none focus:border-gray-300"/>
-        <span className="text-xs text-gray-400 font-medium flex-shrink-0">{filtered.length}개 채널</span>
-      </div>
-
-      {/* 카테고리 필터 탭 */}
-      <div className="flex gap-1.5 flex-wrap">
-        <button onClick={()=>setFilterCat("전체")}
-          className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all"
-          style={filterCat==="전체"?{backgroundColor:"#374151",color:"white"}:{backgroundColor:"#f3f4f6",color:"#6b7280"}}>
-          🎯 전체 {channels.length}
-        </button>
-        {Object.entries(catStats).sort((a,b)=>b[1]-a[1]).map(([cat,cnt])=>{
-          const color = TAXONOMY[cat]?.color||"#888";
-          return (
-            <button key={cat} onClick={()=>setFilterCat(filterCat===cat?"전체":cat)}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all"
-              style={filterCat===cat?{backgroundColor:color,color:"white"}:{backgroundColor:"#f3f4f6",color:"#6b7280"}}>
-              {TAXONOMY[cat]?.emoji} {cat} {cnt}
-            </button>
-          );
-        })}
+      <div className="flex items-center gap-2 flex-wrap">
+        <div className="relative" ref={catDD.ref}>
+          <button onClick={()=>catDD.setOpen(o=>!o)} className={FBTN} aria-expanded={catDD.open} aria-label="카테고리 선택">
+            {filterCat}<span className="text-gray-500 font-medium tabular-nums">{catCount(filterCat)}</span><Chev open={catDD.open}/>
+          </button>
+          {catDD.open&&(
+            <div className={MENU+" left-0 w-56"}>
+              <div className="max-h-80 overflow-y-auto">
+                {["전체",...Object.keys(TAXONOMY).filter(c=>c!=="전체"),...Object.keys(catStats).filter(c=>!TAXONOMY[c])].map(cat=>(
+                  <button key={cat} onClick={()=>{setFilterCat(cat);catDD.setOpen(false);}} className={ITEM(filterCat===cat)}>
+                    <span>{cat}</span><span className="text-gray-400 text-xs tabular-nums">{catCount(cat)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+        <label htmlFor="ch-search" className="sr-only">채널 검색</label>
+        <input id="ch-search" value={chSearch} onChange={e=>setChSearch(e.target.value)} placeholder="채널 검색"
+          className="h-10 w-52 px-3 text-sm bg-white rounded-[10px] border border-gray-200 outline-none focus:border-gray-400 placeholder-gray-400"/>
+        <span className="text-xs text-gray-500 tabular-nums">{filtered.length}개 채널</span>
       </div>
 
       {/* 채널 카드 목록 */}
       {filtered.length===0?(
         <div className="flex flex-col items-center justify-center py-20 text-gray-300">
-          <span className="text-5xl mb-4">📡</span>
-          <p className="font-bold text-lg text-gray-400">채널이 없어요</p>
-          <p className="text-sm text-gray-300 mt-1">📡 채널 수집으로 영상을 추가해보세요</p>
+          <p className="font-bold text-gray-900">채널이 없어요</p>
+          <p className="text-sm text-gray-500 mt-1">채널 추가로 레퍼런스 채널을 등록해보세요</p>
         </div>
       ):(
         <div className="grid gap-4" style={{gridTemplateColumns:"repeat(auto-fill,minmax(180px,1fr))",alignItems:"start"}}>
@@ -1775,7 +1887,7 @@ const ChannelsTab = ({ cards, refChannels, saveRefChannels, apiKey, onBulkCatCha
           })}
         </div>
       )}
-    </div>
+    </main>
   );
 };
 const MyChannelTab = ({ refCards, apiKey, geminiKey }) => {
@@ -1951,7 +2063,7 @@ ${refTop5Titles}
                 {mainCats.map(c=><option key={c} value={c}>{TAXONOMY[c]?.emoji} {c}</option>)}
               </select>
             </div>
-            <button onClick={addChannel} disabled={adding||!addUrl.trim()} className="px-4 py-2.5 rounded-xl text-sm font-black text-gray-900 disabled:opacity-40" style={{background:"#FF8C00"}}>{adding?"등록 중...":"등록"}</button>
+            <button onClick={addChannel} disabled={adding||!addUrl.trim()} className="px-4 py-2.5 rounded-xl text-sm font-black text-gray-900 disabled:opacity-40" style={{background:"#FF6A00"}}>{adding?"등록 중...":"등록"}</button>
             <button onClick={()=>{setShowAddForm(false);setAddError("");}} className="px-4 py-2.5 rounded-xl text-sm font-bold text-gray-500 bg-gray-100">취소</button>
           </div>
           {addError&&<p className="text-xs text-red-500 mt-2">⚠️ {addError}</p>}
@@ -2322,7 +2434,7 @@ ${item.script?`\n📄 대본:\n${item.script}`:""}
         </div>
         <div className="p-4 border-t border-gray-100 flex gap-2">
           <button onClick={copy} className={`flex-1 py-2.5 rounded-2xl text-sm font-bold transition-all ${copied?"bg-green-500 text-white":"bg-gray-100 text-gray-700"}`}>{copied?"✓ 복사됨":"📋 복사"}</button>
-          <button onClick={download} className="flex-1 py-2.5 rounded-2xl text-sm font-black text-gray-900" style={{background:"#FF8C00"}}>⬇️ 다운로드</button>
+          <button onClick={download} className="flex-1 py-2.5 rounded-2xl text-sm font-black text-gray-900" style={{background:"#FF6A00"}}>⬇️ 다운로드</button>
         </div>
       </div>
     </div>
@@ -2461,7 +2573,7 @@ const AnalysisTab = ({ cards, geminiKey, onOpenSettings }) => {
       {!isValidGeminiKey(geminiKey)&&(
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-4 flex items-center justify-between">
           <p className="text-sm font-black text-amber-700">⚙️ Gemini API 키 등록 필요</p>
-          <button onClick={onOpenSettings} className="text-xs font-black px-3 py-1.5 rounded-xl text-white" style={{background:"#FF8C00"}}>설정 열기</button>
+          <button onClick={onOpenSettings} className="text-xs font-black px-3 py-1.5 rounded-xl text-white" style={{background:"#FF6A00"}}>설정 열기</button>
         </div>
       )}
 
@@ -2536,7 +2648,7 @@ const AnalysisTab = ({ cards, geminiKey, onOpenSettings }) => {
 
         <button onClick={analyze} disabled={loading||(selectedCards.length===0&&!customUrl.trim())}
           className="w-full py-3.5 rounded-2xl text-sm font-black text-white disabled:opacity-40 flex items-center justify-center gap-2"
-          style={{background:"#FF8C00"}}>
+          style={{background:"#FF6A00"}}>
           {loading
             ? <><div className="w-5 h-5 rounded-full border-2 border-white/40 border-t-white animate-spin"/><span>Gemini가 영상 분석 중...</span></>
             : <span>✨ 딸깍 분석 ({selectedCards.length > 0 ? `${selectedCards.length}개 선택` : "URL 입력"})</span>
@@ -2762,7 +2874,7 @@ const Dashboard = ({ cards, allTags }) => {
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-bold text-gray-900 truncate">@{s.ch}</p>
                   <div className="mt-1 h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                    <div className="h-full rounded-full" style={{width:`${(parseFloat(s.avg)/maxChAvg)*100}%`,background:"#FF8C00"}}/>
+                    <div className="h-full rounded-full" style={{width:`${(parseFloat(s.avg)/maxChAvg)*100}%`,background:"#FF6A00"}}/>
                   </div>
                 </div>
                 <div className="text-right flex-shrink-0">
@@ -2883,7 +2995,7 @@ const CatEditModal = ({ item, onClose, onSave }) => {
 
           <button onClick={()=>{onSave(item.id, mainCat, subCats);onClose();}}
             className="w-full py-2.5 rounded-2xl text-sm font-black text-gray-900"
-            style={{background:"#FF8C00"}}>저장</button>
+            style={{background:"#FF6A00"}}>저장</button>
         </div>
       </div>
     </div>
@@ -2893,74 +3005,44 @@ const CatEditModal = ({ item, onClose, onSave }) => {
 // 비디오 카드
 // ─────────────────────────────────────────────
 const VideoCard = ({ item, onSelect, isSelected, onBookmark, onMemo, onScript, onTag, onMyViews, onDelete, onCatEdit, allTags }) => {
-  const color = TAXONOMY[item.mainCat]?.color||"#374151";
   const subs = Array.isArray(item.subCat) ? item.subCat : (item.subCat&&item.subCat!=="전체"?[item.subCat]:[]);
+  const IB = on => `h-8 flex items-center justify-center rounded-lg border text-sm transition-colors ${on?"border-orange-200 bg-orange-50 text-orange-700":"border-gray-200 bg-white text-gray-600 hover:border-gray-400"}`;
   return (
     <div
-      className={`group relative bg-white rounded-2xl overflow-hidden cursor-pointer transition-all duration-300 ${isSelected?"scale-[1.02]":"hover:shadow-xl hover:-translate-y-1"}`}
-      style={{boxShadow:isSelected?`0 0 0 2.5px ${color}, 0 8px 30px ${color}30`:"0 2px 12px rgba(0,0,0,0.08)"}}
+      className={`group relative bg-white rounded-xl overflow-hidden cursor-pointer transition-all border flex flex-col h-full ${isSelected?"border-orange-500 ring-2 ring-orange-500":"border-gray-200 hover:shadow-lg"}`}
       onClick={()=>onSelect(item.id)}
     >
-      <div className="relative overflow-hidden" style={{height:"200px"}}>
-        <img src={item.thumbnail} alt={item.title} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"/>
-        <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent"/>
-        <div className="absolute top-2 left-2 bg-black/80 backdrop-blur-sm text-white text-xs font-black px-2 py-1 rounded-lg">{item.multiplier||"—"}</div>
-        <div className="absolute top-2 right-2 z-10" onClick={e=>e.stopPropagation()}>
-          <button onClick={()=>onBookmark(item.id)}
-            className="w-7 h-7 flex items-center justify-center rounded-full transition-all"
-            style={{backgroundColor:item.bookmarked?"#FBBF24":"rgba(0,0,0,0.4)"}}>
-            <span className="text-sm">{item.bookmarked?"★":"☆"}</span>
-          </button>
-        </div>
-        {isSelected&&<div className="absolute top-10 right-2 w-6 h-6 rounded-full flex items-center justify-center text-white text-xs font-black" style={{backgroundColor:color}}>✓</div>}
-        <div className="absolute bottom-2 right-2 z-10" onClick={e=>e.stopPropagation()}>
-          <button onClick={()=>{if(window.confirm("이 카드를 삭제할까요?"))onDelete(item.id);}}
-            className="w-6 h-6 flex items-center justify-center rounded-full bg-black/50 text-white text-xs opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-500">✕</button>
-        </div>
-        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-          <div className="w-11 h-11 bg-white/90 rounded-full flex items-center justify-center shadow-lg">
-            <svg className="w-4 h-4 text-gray-800 ml-0.5" fill="currentColor" viewBox="0 0 20 20"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/></svg>
-          </div>
-        </div>
-        <div className="absolute bottom-2 left-2 text-white text-xs opacity-0 group-hover:opacity-100 transition-opacity bg-black/40 backdrop-blur-sm px-2 py-0.5 rounded-lg pointer-events-none">{getDisplayDate(item)}</div>
+      <div className="relative overflow-hidden bg-gray-900" style={{height:"220px"}}>
+        {item.thumbnail&&<img src={item.thumbnail} alt="" loading="lazy" onError={e=>{e.currentTarget.style.display="none";}} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"/>}
+        <div className="absolute top-2 left-2 text-xs font-extrabold px-2 py-1 rounded-md" style={{background:OR,color:"#111"}}>{item.multiplier||"—"}</div>
+        <div className="absolute bottom-2 right-2 bg-black/75 text-white text-xs font-bold px-2 py-1 rounded-md tabular-nums">{item.views||"—"}</div>
+        {isSelected&&<div className="absolute top-2 right-2 w-6 h-6 rounded-full flex items-center justify-center text-xs font-black" style={{background:OR,color:"#111"}}>✓</div>}
+        <a href={item.url||"#"} target="_blank" rel="noopener noreferrer" onClick={e=>e.stopPropagation()} aria-label="유튜브에서 원본 보기"
+          className="absolute inset-0 m-auto w-11 h-11 bg-white/90 rounded-full flex items-center justify-center shadow-lg opacity-0 group-hover:opacity-100 transition-opacity">
+          <svg className="w-4 h-4 text-gray-800 ml-0.5" fill="currentColor" viewBox="0 0 20 20"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/></svg>
+        </a>
+        <button onClick={e=>{e.stopPropagation();if(window.confirm("이 카드를 삭제할까요?"))onDelete(item.id);}} aria-label="카드 삭제"
+          className="absolute bottom-2 left-2 w-7 h-7 flex items-center justify-center rounded-full bg-black/60 text-white text-xs opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-500">✕</button>
       </div>
-      <div className="p-3">
-        <h3 className="text-sm font-bold text-gray-900 leading-snug mb-1 line-clamp-2" style={{height:"2.5rem",overflow:"hidden"}}>{item.title}</h3>
-        <p className="text-xs text-gray-400 mb-2 truncate">@{item.channel}</p>
-        <div className="flex items-center gap-1 mb-2 overflow-hidden">
-          <button onClick={e=>{e.stopPropagation();onCatEdit(item);}}
-            className="text-xs font-bold px-2 py-0.5 rounded-full hover:opacity-70 transition-opacity flex-shrink-0"
-            style={{backgroundColor:color+"20",color}}>
-            {TAXONOMY[item.mainCat]?.emoji} {item.mainCat}
-          </button>
-          {subs.slice(0,2).map(s=>(
-            <span key={s} className="text-xs px-1.5 py-0.5 rounded-full flex-shrink-0 max-w-[56px] truncate"
-              style={{backgroundColor:color+"10",color,border:`1px solid ${color}30`}}>
-              {s}
-            </span>
-          ))}
+      <div className="p-3 flex flex-col flex-1">
+        <h3 className="text-sm font-bold text-gray-900 leading-snug line-clamp-2" style={{height:"2.6rem",overflow:"hidden"}}>{item.title}</h3>
+        <p className="text-xs text-gray-500 mt-1 truncate">{item.channel} · {getDisplayDate(item)}</p>
+        <div className="flex items-center gap-1 mt-2 overflow-hidden h-6">
+          <button onClick={e=>{e.stopPropagation();onCatEdit(item);}} title="카테고리 바꾸기"
+            className="text-xs font-bold px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 hover:bg-gray-200 flex-shrink-0">{item.mainCat||"미분류"}</button>
+          {subs.slice(0,2).map(s=>(<span key={s} className="text-xs px-1.5 py-0.5 rounded-md bg-gray-50 text-gray-500 flex-shrink-0 max-w-[64px] truncate">{s}</span>))}
           {subs.length>2&&<span className="text-xs text-gray-400 flex-shrink-0">+{subs.length-2}</span>}
-          <div className="ml-auto flex items-center gap-0.5 flex-shrink-0">
-            <svg className="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0zM2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-            <span className="text-xs font-bold text-gray-700">{item.views||"—"}</span>
+        </div>
+        <div className="mt-auto pt-3 flex flex-col gap-1.5" onClick={e=>e.stopPropagation()}>
+          <button onClick={()=>onScript(item)}
+            className={`w-full h-9 rounded-lg text-sm font-extrabold transition-opacity hover:opacity-90 ${item.script?"bg-gray-900 text-white":""}`}
+            style={item.script?{}:{background:OR,color:"#111"}}>{item.script?"대본 보기":"분석·대본"}</button>
+          <div className="grid grid-cols-4 gap-1.5">
+          <button onClick={()=>onMemo(item)} className={IB(!!item.memo)} title="메모" aria-label="메모">✎</button>
+          <button onClick={()=>onTag(item)} className={IB(item.tags?.length>0)} title="태그" aria-label="태그">#</button>
+          <button onClick={()=>onMyViews(item)} className={IB(!!item.myViews)} title="내 조회수" aria-label="내 조회수">↗</button>
+          <button onClick={()=>onBookmark(item.id)} className={IB(item.bookmarked)} title="북마크" aria-label="북마크">{item.bookmarked?"★":"☆"}</button>
           </div>
-        </div>
-        <div className="grid grid-cols-2 gap-1 mb-1">
-          <a href={item.url||"#"} target="_blank" rel="noopener noreferrer" onClick={e=>e.stopPropagation()}
-            className="flex items-center justify-center gap-1 py-1.5 rounded-xl text-xs font-bold hover:opacity-80 transition-opacity"
-            style={{backgroundColor:color+"15",color}}>
-            <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24"><path d="M23.498 6.186a3.016 3.016 0 00-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 00.502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 002.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 002.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814z"/><path fill="white" d="M9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>
-            원본
-          </a>
-          <button onClick={e=>{e.stopPropagation();onScript(item);}}
-            className={`flex items-center justify-center gap-1 py-1.5 rounded-xl text-xs font-bold transition-colors ${item.script?"bg-blue-500 text-white":"bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>
-            📄 대본
-          </button>
-        </div>
-        <div className="grid grid-cols-3 gap-1">
-          <button onClick={e=>{e.stopPropagation();onMemo(item);}} className="flex items-center justify-center py-1.5 rounded-xl text-xs bg-gray-100 text-gray-600 hover:bg-gray-200">✏️</button>
-          <button onClick={e=>{e.stopPropagation();onTag(item);}} className="flex items-center justify-center py-1.5 rounded-xl text-xs bg-gray-100 text-gray-600 hover:bg-gray-200">🏷️</button>
-          <button onClick={e=>{e.stopPropagation();onMyViews(item);}} className={`flex items-center justify-center py-1.5 rounded-xl text-xs transition-colors ${item.myViews?"bg-green-100 text-green-700":"bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>📈</button>
         </div>
       </div>
     </div>
@@ -2984,13 +3066,14 @@ export default function ZeroClip() {
     try { return JSON.parse(localStorage.getItem("zc_cards")||"[]"); } catch { return []; }
   });
   const [tab, setTab]               = useState("gallery");
+  const [seatQ, setSeatQ]           = useState("");
   const [mainCat, setMainCat]       = useState("전체");
   const [subCat, setSubCat]         = useState("전체");
   const [search, setSearch]         = useState("");
   const [selectedIds, setSelectedIds]= useState([]);
   const [sortBy, setSortBy]         = useState("date");
   const [sortDir, setSortDir]       = useState("asc");
-  const [period, setPeriod]         = useState("week");
+  const [period, setPeriod]         = useState("month");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo]     = useState("");
   const [showAdd, setShowAdd]       = useState(false);
@@ -3233,101 +3316,47 @@ export default function ZeroClip() {
 
   if (!loggedIn) return <LoginScreen onLogin={login}/>;
 
+  const NAV = [
+    {key:"gallery",  label:"홈"},
+    {key:"gukbap",   label:"국밥리스트"},
+    {key:"seat",     label:"자리 체크"},
+    {key:"analysis", label:"분석·대본"},
+  ];
+  const navCls = on => `relative h-14 flex items-center px-3 text-sm whitespace-nowrap flex-shrink-0 transition-colors ${on?"text-gray-900 font-bold":"text-gray-500 hover:text-gray-900 font-medium"}`;
+  const NavLine = () => <span className="absolute left-2 right-2 bottom-0 h-0.5 rounded-full" style={{background:OR}}/>;
+
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen" style={{background:"#F5F6F8"}}>
       {/* ── 헤더 ── */}
-      <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-gray-100 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 pt-3 pb-0">
-          {/* 1행 */}
-          <div className="flex items-center gap-2 mb-3">
-            <div className="flex items-center gap-1.5 flex-shrink-0">
-              <div className="w-7 h-7 rounded-xl flex items-center justify-center text-lg" style={{background:"#FF8C00"}}>
-                🍊
-              </div>
-              <div className="leading-none">
-                <span className="text-sm font-black text-gray-900 tracking-tight">귤</span>
-                <span className="text-sm font-black tracking-tight" style={{color:"#FF8C00"}}>박스</span>
-              </div>
-            </div>
-
-            {tab==="gallery"&&(
-              <div className="relative flex-1">
-                <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                <input type="text" placeholder="검색..." value={search} onChange={e=>setSearch(e.target.value)}
-                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-gray-100 rounded-xl border-0 outline-none focus:bg-gray-200 transition-colors placeholder-gray-400"/>
-              </div>
-            )}
-            {tab==="dashboard"&&<div className="flex-1"/>}
-
-            {tab==="gallery"&&<>
-              <button onClick={()=>setBookmarkOnly(b=>!b)}
-                className={`flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-xl border transition-all flex-shrink-0 ${bookmarkOnly?"text-gray-900 border-transparent":"border-gray-200 text-gray-600 bg-white hover:bg-gray-50"}`}
-                style={bookmarkOnly?{background:"#FF8C00"}:{}}>
-                ★ {bookmarkCount}
-              </button>
-            </>}
-
-            <button onClick={()=>setShowChannelFetch(true)}
-              className="flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-xl text-gray-900 hover:opacity-80 transition-all flex-shrink-0"
-              style={{background:"#FF8C00"}}>
-              📡 채널 수집
+      <header className="sticky top-0 z-30 bg-white border-b border-gray-200">
+        <nav className="max-w-7xl mx-auto px-4 flex items-center gap-1 overflow-x-auto" aria-label="주 메뉴">
+          <button onClick={()=>setTab("gallery")} className="flex items-center gap-2 mr-4 flex-shrink-0" aria-label="귤박스 홈">
+            <Logo size={28}/><span className="text-[17px] font-extrabold tracking-tight text-gray-900">귤박스</span>
+          </button>
+          {NAV.map(t=>(
+            <button key={t.key} onClick={()=>setTab(t.key)} className={navCls(tab===t.key)} aria-current={tab===t.key?"page":undefined}>
+              {t.label}{tab===t.key&&<NavLine/>}
             </button>
-            <button onClick={()=>setShowVideoAdd(true)}
-              className="flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 flex-shrink-0">
-              🎬 영상 추가
-            </button>
-            {refChannels.length>0&&(
-              <button onClick={autoSync} disabled={autoSyncing}
-                className="flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-xl bg-blue-500 text-white hover:bg-blue-600 flex-shrink-0 disabled:opacity-50">
-                {autoSyncing
-                  ? <><div className="w-3 h-3 rounded-full border-2 border-white/40 border-t-white animate-spin"/><span>동기화 중...</span></>
-                  : <><span>🔄</span><span>새 영상 업데이트</span></>
-                }
-              </button>
-            )}
-            <button onClick={()=>setShowSettings(true)} className="w-8 h-8 flex items-center justify-center rounded-xl bg-gray-100 text-gray-600 hover:bg-gray-200 flex-shrink-0 text-sm">⚙️</button>
-          </div>
-
-          {/* 탭 */}
-          <div className="flex gap-1 mb-0">
-            {[{key:"gallery",label:"📦 자산리스트"},{key:"gukbap",label:"🍚 국밥리스트"},{key:"analysis",label:"🔍 분석"},{key:"channels",label:"📡 채널"}].map(t=>(
-              <button key={t.key} onClick={()=>setTab(t.key)}
-                className={`px-4 py-2 text-xs font-bold rounded-t-xl transition-all ${tab===t.key?"bg-gray-900 text-white":"text-gray-500 hover:text-gray-700"}`}>
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          {/* 대분류/소분류/기간 필터 (갤러리만) - 드롭다운 스타일 */}
-          {tab==="gallery"&&(
-            <>
-              <div className="flex gap-2 py-2 border-t border-gray-100 flex-wrap items-center">
-                <CategoryDropdown mainCat={mainCat} onSelect={handleMainCat} cards={cards}/>
-                {mainCat!=="전체"&&(TAXONOMY[mainCat]?.subs||[]).filter(s=>s!=="전체").length>0&&(
-                  <SubCatDropdown mainCat={mainCat} subCat={subCat} onSelect={setSubCat} cards={cards} color={TAXONOMY[mainCat]?.color}/>
-                )}
-                <PeriodFilter period={period} setPeriod={setPeriod} customFrom={customFrom} setCustomFrom={setCustomFrom} customTo={customTo} setCustomTo={setCustomTo}/>
-                <SortFilter sortBy={sortBy} setSortBy={setSortBy} sortDir={sortDir} setSortDir={setSortDir}/>
-                <div className="flex-1"/>
-                <TagFilter allTags={allTags} activeTag={activeTag} setActiveTag={setActiveTag}/>
-              </div>
-              <div className="flex items-center gap-2 pb-2">
-                <span className="text-xs text-gray-400">{filtered.length}개 소재</span>
-                {bookmarkOnly&&<span className="text-xs bg-yellow-100 text-yellow-700 font-bold px-2 py-0.5 rounded-full">★ 북마크만</span>}
-                {activeTag&&<span className="text-xs bg-gray-900 text-white font-bold px-2 py-0.5 rounded-full">{activeTag} ✕</span>}
-              </div>
-            </>
-          )}
-        </div>
-      </div>
+          ))}
+          <div className="flex-1 min-w-[16px]"/>
+          <button onClick={()=>setTab("channels")} className={navCls(tab==="channels")} aria-current={tab==="channels"?"page":undefined}>
+            레퍼런스 채널{tab==="channels"&&<NavLine/>}
+          </button>
+          <button onClick={()=>setShowSettings(true)} className={navCls(false)}>설정</button>
+        </nav>
+      </header>
 
       {/* ── 탭 콘텐츠 ── */}
       {tab==="gukbap" ? (
-        <GukbapTab/>
+        <GukbapTab onSeatCheck={t=>{ setSeatQ(searchName(t)); setTab("seat"); }}/>
+      ) : tab==="seat" ? (
+        <SeatCheckTab apiKey={apiKey} query={seatQ} setQuery={setSeatQ} onOpenSettings={()=>setShowSettings(true)}/>
       ) : tab==="analysis" ? (
         <AnalysisTab cards={cards} geminiKey={geminiKey} onOpenSettings={()=>setShowSettings(true)}/>
       ) : tab==="channels" ? (
-        <ChannelsTab cards={cards} refChannels={refChannels} saveRefChannels={saveRefChannels} onUpdateCards={saveCat} apiKey={apiKey} onBulkCatChange={(chName,mainCat,subCat)=>{
+        <ChannelsTab cards={cards} refChannels={refChannels} saveRefChannels={saveRefChannels} onUpdateCards={saveCat} apiKey={apiKey}
+          onAddChannel={()=>setShowChannelFetch(true)} onSync={autoSync} syncing={autoSyncing} lastSynced={lastSynced}
+          onBulkCatChange={(chName,mainCat,subCat)=>{
           setCards(p=>{ const n=p.map(c=>c.channel===chName?{...c,mainCat,subCat}:c); localStorage.setItem("zc_cards",JSON.stringify(n)); return n; });
         }} onDeleteChannel={chName=>{
           setCards(p=>{ const n=p.filter(c=>c.channel!==chName); localStorage.setItem("zc_cards",JSON.stringify(n)); return n; });
@@ -3335,14 +3364,63 @@ export default function ZeroClip() {
           if (stillRef.length>0) saveRefChannels(refChannels.filter(r=>r.name!==chName));
         }} onFilterChannel={ch=>{ setTab("gallery"); setMainCat("전체"); }} />
       ) : (
-        <div className="max-w-7xl mx-auto px-4 py-5">
+        <main className="max-w-7xl mx-auto px-4 py-7">
+          {(!apiKey||!isValidGeminiKey(geminiKey))&&(
+            <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1 bg-white border border-gray-200 rounded-xl px-4 py-3 text-sm">
+              <span className="font-bold text-gray-900">처음이세요?</span>
+              {!apiKey&&<span className="text-gray-600">유튜브 API 키가 아직 없어요.</span>}
+              {!isValidGeminiKey(geminiKey)&&<span className="text-gray-600">Gemini 키가 아직 없어요.</span>}
+              <button onClick={()=>setShowSettings(true)} className="font-bold text-orange-700 hover:underline">설정에서 연결하기</button>
+            </div>
+          )}
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h1 className="text-[28px] font-extrabold tracking-tight text-gray-900 leading-tight">자산리스트</h1>
+              <p className="text-sm text-gray-500 mt-1">레퍼런스 채널에서 모은 영상 {cards.length}개{lastSynced?` · 마지막 업데이트 ${calcDaysAgoText(lastSynced)}`:""}</p>
+            </div>
+            <div className="flex gap-2">
+              {refChannels.length>0&&(
+                <button onClick={autoSync} disabled={autoSyncing}
+                  className="h-10 px-4 rounded-[10px] border border-gray-200 bg-white text-sm font-bold text-gray-900 hover:border-gray-400 disabled:opacity-50 flex items-center gap-2">
+                  {autoSyncing&&<span className="w-3 h-3 rounded-full border-2 border-gray-300 border-t-gray-900 animate-spin"/>}
+                  {autoSyncing?"업데이트 중...":"새 영상 업데이트"}
+                </button>
+              )}
+              <button onClick={()=>setShowVideoAdd(true)} className="h-10 px-4 rounded-[10px] bg-gray-900 text-white text-sm font-bold hover:bg-black">영상 추가</button>
+            </div>
+          </div>
+
+          <div className="flex gap-2 mt-5 mb-4 flex-wrap items-center">
+            <CategoryDropdown mainCat={mainCat} onSelect={handleMainCat} cards={cards}/>
+            {mainCat!=="전체"&&(TAXONOMY[mainCat]?.subs||[]).filter(s=>s!=="전체").length>0&&(
+              <SubCatDropdown mainCat={mainCat} subCat={subCat} onSelect={setSubCat} cards={cards} color={TAXONOMY[mainCat]?.color}/>
+            )}
+            <span aria-hidden="true" className="w-px h-6 bg-gray-200 mx-1"/>
+            <SortFilter sortBy={sortBy} setSortBy={setSortBy} sortDir={sortDir} setSortDir={setSortDir}/>
+            <PeriodFilter period={period} setPeriod={setPeriod} customFrom={customFrom} setCustomFrom={setCustomFrom} customTo={customTo} setCustomTo={setCustomTo}/>
+            <TagFilter allTags={allTags} activeTag={activeTag} setActiveTag={setActiveTag}/>
+            <button onClick={()=>setBookmarkOnly(b=>!b)} aria-pressed={bookmarkOnly}
+              className={FBTN+(bookmarkOnly?" !border-orange-300 !bg-orange-50 !text-orange-700":"")}>
+              {bookmarkOnly?"★":"☆"} 북마크 {bookmarkCount}
+            </button>
+            <div className="flex-1"/>
+            <div className="relative">
+              <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+              <label htmlFor="home-search" className="sr-only">제목·채널 검색</label>
+              <input id="home-search" type="text" placeholder="제목·채널 검색" value={search} onChange={e=>setSearch(e.target.value)}
+                className="h-10 w-52 pl-9 pr-3 text-sm bg-white rounded-[10px] border border-gray-200 outline-none focus:border-gray-400 placeholder-gray-400"/>
+            </div>
+            <span className="text-xs text-gray-500 tabular-nums">{filtered.length}개</span>
+          </div>
+
           {filtered.length===0?(
-            <div className="flex flex-col items-center justify-center py-24 text-gray-400">
-              <span className="text-5xl mb-4">🔍</span>
-              <p className="font-bold text-lg">결과가 없어요</p>
+            <div className="flex flex-col items-center justify-center py-24 text-center bg-white border border-gray-200 rounded-xl">
+              <p className="font-bold text-gray-900">{cards.length===0?"아직 모은 영상이 없어요":"조건에 맞는 영상이 없어요"}</p>
+              <p className="text-sm text-gray-500 mt-1">{cards.length===0?"레퍼런스 채널을 추가하면 영상이 자동으로 모여요.":"카테고리나 기간 필터를 바꿔보세요."}</p>
+              {cards.length===0&&<button onClick={()=>setTab("channels")} className="mt-4 h-10 px-4 rounded-[10px] text-sm font-bold" style={{background:OR,color:"#111"}}>레퍼런스 채널 추가하기</button>}
             </div>
           ):(
-            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill, minmax(190px, 1fr))",gap:"16px",alignItems:"start"}}>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill, minmax(200px, 1fr))",gap:"16px",alignItems:"stretch"}}>
               {filtered.map(item=>(
                 <VideoCard key={item.id} item={item}
                   onSelect={toggleSelect} isSelected={selectedIds.includes(item.id)}
@@ -3351,8 +3429,13 @@ export default function ZeroClip() {
               ))}
             </div>
           )}
-        </div>
+          {filtered.length>0&&<p className="text-xs text-gray-500 mt-4">카드를 누르면 여러 개를 골라 AI 분석이나 기획안으로 묶을 수 있어요.</p>}
+        </main>
       )}
+      <footer className="max-w-7xl mx-auto px-4 py-8 text-xs text-gray-500 flex items-center gap-2 border-t border-gray-200 mt-10">
+        <span className="font-bold text-sky-600 border border-sky-500 rounded px-1.5 py-0.5">TMDB</span>
+        This product uses the TMDB API but is not endorsed or certified by TMDB.
+      </footer>
 
       {/* ── 선택 바 ── */}
       {selectedIds.length>0&&(

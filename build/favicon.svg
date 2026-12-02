@@ -1,4 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="8" fill="#FF8C00"/>
-  <text x="16" y="23" font-size="20" text-anchor="middle">🍊</text>
+  <path d="M16 9.2V5.6" stroke="#7A3E12" stroke-width="2" stroke-linecap="round"/>
+  <path d="M16.4 6.4C17 3.4 19.6 1.6 23.4 1.8 22.9 5 20.3 6.9 16.4 6.4Z" fill="#17A34A"/>
+  <rect x="3" y="8" width="26" height="22" rx="7" fill="#FF6A00"/>
+  <path d="M3 15.5h26" stroke="#C24A00" stroke-width="1.6"/>
+  <rect x="12.5" y="13.3" width="7" height="4.4" rx="2.2" fill="#FFF4EA"/>
+  <rect x="6.2" y="19" width="2.2" height="6.5" rx="1.1" fill="#fff" opacity=".35"/>
 </svg>
