@@ -1685,7 +1685,8 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
   };
   const matchList = name => { const k = norm(searchName(name)); return k.length>=2 ? workIndex.find(x=>x.key===k||(x.key.length>=3&&(k.includes(x.key)||x.key.includes(k))))?.w : null; };
   const findWork = v => {
-    const t = norm(v.title+" "+v.tags); const w = workIndex.find(x=>t.includes(x.key))?.w;
+    // 제목에 작품명이 있을 때만 바로 연결 (태그는 노출용으로 다른 인기작 이름을 넣는 경우가 많아 믿지 않음)
+    const t = norm(v.title); const w = workIndex.find(x=>t.includes(x.key))?.w;
     if (w) return w;
     const ai = ident[v.id]; if (!ai?.w) return null;
     const hit = matchList(ai.w);
@@ -1902,7 +1903,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
               </table>
             )}
           </section>
-          <p className="text-xs text-gray-500 mt-3">배수 = 그 영상 조회수 ÷ 채널 최근 50개 영상 조회수의 중간값. 올린 지 7일이 안 된 영상은 아직 오르는 중이라 "집계 중"으로 표시해요. 작품은 ① 제목·태그·설명란(프로그램: ○○) ② 유튜브 프로그램 정보 ③ 썸네일 로고 ④ 영상 내용 순서로 자동으로 찾아요 (③④는 Gemini 키 필요). 추이는 서버가 하루 한 번 조회수를 기록해서 3일째부터 오르는 중·둔화·멈춤을 판단해요.</p>
+          <p className="text-xs text-gray-500 mt-3">배수 = 그 영상 조회수 ÷ 채널 최근 50개 영상 조회수의 중간값. 올린 지 7일이 안 된 영상은 아직 오르는 중이라 "집계 중"으로 표시해요. 작품은 ① 제목·설명란(프로그램: ○○) ② 유튜브 작품 정보 ③ 썸네일 로고 ④ 영상 내용 순서로 자동으로 찾고, TMDB에서 확인된 작품만 보여줘요 (③④는 Gemini 키 필요). 추이는 서버가 하루 한 번 조회수를 기록해서 3일째부터 오르는 중·둔화·멈춤을 판단해요.</p>
         </>
       )}
     </main>
