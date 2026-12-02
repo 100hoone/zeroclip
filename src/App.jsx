@@ -3343,7 +3343,9 @@ const VideoCard = ({ item, onSelect, isSelected, onBookmark, onMemo, onScript, o
     >
       <div className="relative overflow-hidden bg-gray-900" style={{height:"220px"}}>
         {item.thumbnail&&<img src={item.thumbnail} alt="" loading="lazy" onError={e=>{e.currentTarget.style.display="none";}} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"/>}
-        <div className="absolute top-2 left-2 text-xs font-extrabold px-2 py-1 rounded-md" style={{background:OR,color:"#111"}}>{item.multiplier||"—"}</div>
+        {(()=>{ const m=parseFloat(String(item.multiplier||"").replace(/[^\d.]/g,""))||0;
+          const st = m>=10?{background:"#DC2626",color:"#fff"}:m>=3?{background:OR,color:"#111"}:{background:"rgba(17,24,39,.6)",color:"#E5E7EB"};
+          return <div className="absolute top-2 left-2 text-xs font-extrabold px-2 py-1 rounded-md tabular-nums" style={st} title={m>=3?"평소보다 3배 이상 튄 영상":undefined}>{item.multiplier||"—"}</div>; })()}
         <div className="absolute bottom-2 right-2 bg-black/75 text-white text-xs font-bold px-2 py-1 rounded-md tabular-nums">{item.views||"—"}</div>
         {isSelected&&<div className="absolute top-2 right-2 w-6 h-6 rounded-full flex items-center justify-center text-xs font-black" style={{background:OR,color:"#111"}}>✓</div>}
         <a href={item.url||"#"} target="_blank" rel="noopener noreferrer" onClick={e=>e.stopPropagation()} aria-label="유튜브에서 원본 보기"
