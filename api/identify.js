@@ -1,51 +1,70 @@
-// 작품 자동 인식: 제목·태그로 못 찾은 영상의 썸네일(하단 작품 로고 등)을 Gemini로 읽어 작품명을 찾음
+// 작품 자동 인식
+// mode "meta"  : 1·2차 — 썸네일(하단 작품 로고·배우 얼굴) + 제목·설명·태그를 한 번에 보고 판단 (최대 12개씩)
+// mode "video" : 3차 — 그래도 모르는 영상 1개를 Gemini가 직접 보고(장면·자막·배우·줄거리) 판단
 const MODELS = ['gemini-2.5-flash', 'gemini-3.5-flash', 'gemini-2.5-flash-lite', 'gemini-3.1-flash-lite'];
+const okId = id => /^[A-Za-z0-9_-]{11}$/.test(id);
 
-export default async function handler(req, res) {
-  if (req.method !== 'POST') return res.status(405).end();
-  const { key, items = [], works = [] } = req.body || {};
-  if (!key) return res.status(400).json({ error: 'Gemini API 키가 필요해요' });
-  const list = items.filter(x => /^[A-Za-z0-9_-]{11}$/.test(x.id)).slice(0, 12);
-  if (!list.length) return res.status(200).json({ results: [] });
-
-  // 썸네일은 서버에서 받아 이미지로 직접 전달 (유튜브 썸네일 주소만 허용)
-  const parts = [];
-  for (const [i, x] of list.entries()) {
-    try {
-      const r = await fetch(`https://i.ytimg.com/vi/${x.id}/hqdefault.jpg`);
-      if (!r.ok) continue;
-      const b64 = Buffer.from(await r.arrayBuffer()).toString('base64');
-      parts.push({ text: `[${i}] 영상 제목: ${String(x.title || '').slice(0, 150)}` });
-      parts.push({ inlineData: { mimeType: 'image/jpeg', data: b64 } });
-    } catch {}
-  }
-  if (!parts.length) return res.status(200).json({ results: [] });
-
-  const prompt = `아래는 한국 드라마·영화 리뷰 쇼츠의 썸네일과 제목이에요. 각 영상이 어떤 작품(드라마·영화)을 다루는지 알아내세요.
-썸네일 하단이나 구석의 작품 로고·타이틀 글자, 배우 얼굴, 제목 속 등장인물 이름을 근거로 판단하세요.
-가능하면 아래 목록에 있는 이름 그대로 답하고, 목록에 없으면 실제 작품의 한국어 공식 제목으로 답하세요. 확실하지 않으면 null.
-작품 목록: ${works.slice(0, 400).join(', ')}
-JSON 배열로만 답하세요: [{"i":번호,"work":"작품명 또는 null","why":"근거 10자 이내"}]`;
-
+async function ask(key, parts, extra = {}) {
   const failures = [];
   for (const model of MODELS) {
     try {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, ...parts] }], generationConfig: { temperature: 0.1, responseMimeType: 'application/json' } })
+        body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.1, responseMimeType: 'application/json', ...extra } })
       });
       const d = await r.json();
       if (d.error) {
         const m = d.error.message || '';
-        if (d.error.code === 401 || d.error.code === 403) return res.status(401).json({ error: 'Gemini API 키가 올바르지 않아요.' });
-        if (/prepay/i.test(m)) return res.status(429).json({ error: '이 Gemini 키는 선불 크레딧이 다 떨어졌어요. 무료 키(결제 수단이 없는 구글 계정)로 바꿔주세요.' });
+        if (d.error.code === 401 || d.error.code === 403) throw Object.assign(new Error('Gemini API 키가 올바르지 않아요.'), { stop: 401 });
+        if (/prepay/i.test(m)) throw Object.assign(new Error('이 Gemini 키는 선불 크레딧이 다 떨어졌어요. 무료 키(결제 수단이 없는 구글 계정)로 바꿔주세요.'), { stop: 429 });
         failures.push(`${model}: ${m.slice(0, 80)}`); continue;
       }
       const text = d.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
-      const arr = JSON.parse(text.replace(/^```json|```$/g, '').trim());
-      const results = (Array.isArray(arr) ? arr : []).map(o => ({ id: list[o.i]?.id, work: o.work && o.work !== 'null' ? String(o.work).trim() : null, why: o.why || '' })).filter(o => o.id);
-      return res.status(200).json({ results, model });
-    } catch (e) { failures.push(`${model}: ${e.message}`); }
+      return JSON.parse(text.replace(/^```json|```$/g, '').trim());
+    } catch (e) { if (e.stop) throw e; failures.push(`${model}: ${e.message}`); }
   }
-  return res.status(503).json({ error: `작품을 찾지 못했어요. 잠시 후 다시 시도해주세요. (${failures.join(' / ')})` });
+  throw Object.assign(new Error(`작품을 찾지 못했어요. 잠시 후 다시 시도해주세요. (${failures.join(' / ')})`), { stop: 503 });
+}
+
+const clean = w => (w && w !== 'null' && !/^(모름|unknown|없음)$/i.test(String(w).trim())) ? String(w).trim() : null;
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return res.status(405).end();
+  const { key, items = [], works = [], mode = 'meta' } = req.body || {};
+  if (!key) return res.status(400).json({ error: 'Gemini API 키가 필요해요' });
+  const workList = works.slice(0, 400).join(', ');
+  try {
+    if (mode === 'video') {
+      const x = items.find(i => okId(i.id));
+      if (!x) return res.status(200).json({ results: [] });
+      const prompt = `이 유튜브 쇼츠는 한국 드라마·영화 리뷰 영상이에요. 영상 속 장면, 화면의 작품 로고·자막, 나오는 배우, 줄거리를 보고 어떤 작품을 다루는지 알아내세요.
+가능하면 아래 목록에 있는 이름 그대로, 없으면 실제 작품의 한국어 공식 제목으로 답하세요. 확실하지 않으면 null.
+작품 목록: ${workList}
+JSON으로만 답하세요: {"work":"작품명 또는 null","why":"근거 15자 이내"}`;
+      const o = await ask(key, [{ fileData: { fileUri: `https://www.youtube.com/watch?v=${x.id}` } }, { text: prompt }], { mediaResolution: 'MEDIA_RESOLUTION_LOW' });
+      return res.status(200).json({ results: [{ id: x.id, work: clean(o?.work), why: o?.why || '' }] });
+    }
+
+    const list = items.filter(x => okId(x.id)).slice(0, 12);
+    const parts = [];
+    for (const [i, x] of list.entries()) {
+      parts.push({ text: `[${i}] 제목: ${String(x.title || '').slice(0, 150)}\n설명: ${String(x.desc || '').slice(0, 300).replace(/\s+/g, ' ')}\n태그: ${String(x.tags || '').slice(0, 200)}` });
+      try {
+        const r = await fetch(`https://i.ytimg.com/vi/${x.id}/hqdefault.jpg`);
+        if (r.ok) parts.push({ inlineData: { mimeType: 'image/jpeg', data: Buffer.from(await r.arrayBuffer()).toString('base64') } });
+      } catch {}
+    }
+    if (!parts.length) return res.status(200).json({ results: [] });
+    const prompt = `아래는 한국 드라마·영화 리뷰 쇼츠들의 썸네일과 제목·설명·태그예요. 각 영상이 어떤 작품(드라마·영화)을 다루는지 알아내세요.
+1순위: 썸네일 하단이나 구석의 작품 로고·타이틀 글자. 2순위: 제목·설명·태그 속 작품명, 등장인물 이름, 해시태그. 3순위: 썸네일 속 배우 얼굴.
+가능하면 아래 목록에 있는 이름 그대로, 없으면 실제 작품의 한국어 공식 제목으로 답하세요. 확실하지 않으면 null로 두세요 (추측 금지).
+작품 목록: ${workList}
+JSON 배열로만 답하세요: [{"i":번호,"work":"작품명 또는 null","why":"근거 10자 이내"}]`;
+    const arr = await ask(key, [{ text: prompt }, ...parts]);
+    const results = (Array.isArray(arr) ? arr : []).map(o => ({ id: list[o.i]?.id, work: clean(o.work), why: o.why || '' })).filter(o => o.id);
+    list.forEach(x => { if (!results.find(r => r.id === x.id)) results.push({ id: x.id, work: null, why: '' }); });
+    return res.status(200).json({ results });
+  } catch (e) {
+    return res.status(e.stop || 500).json({ error: e.message });
+  }
 }
