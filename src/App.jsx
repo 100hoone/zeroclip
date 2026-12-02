@@ -1678,12 +1678,18 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
 
   // 작품 찾기: 제목·태그에 국밥리스트 작품명이 들어 있으면 그 작품 (긴 이름 먼저)
   const workIndex = useMemo(()=>works.map(w=>({ w, key:norm(searchName(w.title)) })).filter(x=>x.key.length>=2).sort((a,b)=>b.key.length-a.key.length),[works]);
+  // 설명란에 "프로그램: 젊은이의 양지", "작품명 : ○○", "드라마 《○○》" 같이 적힌 작품명
+  const descWork = d => {
+    const m = (d||"").match(/(?:프로그램|작품명|작품|드라마|영화|원작|출처)\s*[:：|]\s*[《<「『"']?([^\n《》<>「」『』"'#|/,]{2,30})/) || (d||"").match(/[《「『]([^》」』\n]{2,30})[》」』]/);
+    return m ? m[1].trim() : null;
+  };
   const findWork = v => {
     const t = norm(v.title+" "+v.tags); const w = workIndex.find(x=>t.includes(x.key))?.w;
     if (w) return w;
-    const ai = ident[v.id]?.w; if (!ai) return null;
+    const dw = descWork(v.desc);
+    const ai = dw || ident[v.id]?.w; if (!ai) return null;
     const k = norm(searchName(ai)); const hit = workIndex.find(x=>x.key===k||k.includes(x.key)||x.key.includes(k));
-    return hit ? { ...hit.w, ai:true } : { title:ai, ai:true, external:true };
+    return hit ? { ...hit.w, ai:!dw } : { title:ai, ai:!dw, external:true };
   };
 
   const list = (data?.hits||[]).filter(h=>h.days<=days && h.mult>=minMult).map(h=>({...h, work:findWork(h)})).sort((a,b)=>b.mult-a.mult);
@@ -1699,7 +1705,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
   },[data,days,minMult,works,ident]);
   const trends = useTrends(list.map(h=>h.id));
   const unknownAll = (data?.hits||[]).filter(h=>h.mult>=2).map(h=>({...h, work:findWork(h)})).filter(h=>!h.work);
-  const unknown = list.filter(h=>!h.work && (ident[h.id]?.s||0)<3);
+  const unknown = list.filter(h=>!h.work && ((ident[h.id]?.s||0)<3 || !ident[h.id]?.p));
   const saveIdent = next => { identRef.current = next; setIdent(next); try { localStorage.setItem("gb_ident2", JSON.stringify(next)); } catch {} };
   const callId = async (mode, items) => {
     const r = await fetch("/api/identify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ key:geminiKey, mode, items:items.map(h=>({id:h.id,title:h.title,desc:h.desc||"",tags:h.tags||""})), works:works.map(w=>searchName(w.title)) })});
@@ -1707,17 +1713,30 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
   };
   // 1·2차(썸네일+제목·설명·태그) → 3차(영상 내용) 순서로, 배수 높은 영상부터
   const identify = async (pool) => {
-    if (!isValidGeminiKey(geminiKey)) { setIdMsg("작품을 자동으로 찾으려면 설정에서 Gemini 키를 넣어주세요."); return; }
     const targets = [...pool].sort((a,b)=>b.mult-a.mult);
     setIdBusy(true); setIdMsg("");
     let found = 0;
     try {
-      const s1 = targets.filter(h=>!identRef.current[h.id]).slice(0,36);
+      // 0차: 유튜브 "프로그램" 정보 (키 필요 없음)
+      const s0 = targets.filter(h=>!identRef.current[h.id]?.p).slice(0,48);
+      for (let i=0;i<s0.length;i+=12) {
+        setIdMsg(`작품 찾는 중 · 유튜브 프로그램 정보 확인 ${Math.min(i+12,s0.length)}/${s0.length}`);
+        const res = await callId("page", s0.slice(i,i+12));
+        const next = { ...identRef.current };
+        res.forEach(o=>{ const prev = next[o.id]||{}; next[o.id] = o.work ? { w:o.work, s:3, p:true } : { ...prev, w:prev.w||null, s:prev.s||0, p:true }; if (o.work) found++; });
+        saveIdent(next);
+      }
+      if (!isValidGeminiKey(geminiKey)) {
+        const left = targets.filter(h=>!identRef.current[h.id]?.w).length;
+        setIdMsg(`작품 ${found}개를 찾았어요.${left?` 나머지 ${left}개는 설정에서 Gemini 키를 넣으면 썸네일·영상 내용으로 더 찾아요.`:""}`);
+        setIdBusy(false); return;
+      }
+      const s1 = targets.filter(h=>{ const x=identRef.current[h.id]; return !x?.w && !(x?.s>=1); }).slice(0,36);
       for (let i=0;i<s1.length;i+=12) {
         setIdMsg(`작품 찾는 중 · 썸네일·제목 확인 ${Math.min(i+12,s1.length)}/${s1.length}`);
         const res = await callId("meta", s1.slice(i,i+12));
         const next = { ...identRef.current };
-        res.forEach(o=>{ next[o.id] = { w:o.work, s:1 }; if (o.work) found++; });
+        res.forEach(o=>{ next[o.id] = { ...next[o.id], w:o.work, s:1 }; if (o.work) found++; });
         saveIdent(next);
       }
       const s3 = targets.filter(h=>{ const x=identRef.current[h.id]; return x && !x.w && x.s<3; }).slice(0,6);
@@ -1725,21 +1744,21 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
         setIdMsg(`작품 찾는 중 · 영상 내용 확인 ${i+1}/${s3.length}`);
         try {
           const [o] = await callId("video", [s3[i]]);
-          saveIdent({ ...identRef.current, [s3[i].id]: { w:o?.work||null, s:3 } });
+          saveIdent({ ...identRef.current, [s3[i].id]: { ...identRef.current[s3[i].id], w:o?.work||null, s:3 } });
           if (o?.work) found++;
-        } catch(e) { if (/키|크레딧/.test(e.message)) throw e; saveIdent({ ...identRef.current, [s3[i].id]: { w:null, s:3 } }); }
+        } catch(e) { if (/키|크레딧/.test(e.message)) throw e; saveIdent({ ...identRef.current, [s3[i].id]: { ...identRef.current[s3[i].id], w:null, s:3 } }); }
       }
       const left = targets.filter(h=>{ const x=identRef.current[h.id]; return !x || (!x.w && x.s<3); }).length;
       setIdMsg(`작품 ${found}개를 새로 찾았어요.${left?` 아직 확인 못 한 영상 ${left}개는 "남은 영상 작품 찾기"를 눌러주세요.`:""}`);
     } catch(e) { setIdMsg(e.message); }
     setIdBusy(false);
   };
-  // 업데이트가 끝나면 자동으로 작품 찾기
+  // 업데이트가 끝나면(또는 레이더를 열었을 때 못 찾은 영상이 있으면) 자동으로 작품 찾기
   const lastAuto = useRef("");
   useEffect(()=>{
     if (!data?.at || busy || idBusy || lastAuto.current===data.at || !works.length) return;
     lastAuto.current = data.at;
-    if (unknownAll.some(h=>(identRef.current[h.id]?.s||0)<3)) identify(unknownAll);
+    if (unknownAll.some(h=>(identRef.current[h.id]?.s||0)<3 || !identRef.current[h.id]?.p)) identify(unknownAll);
   // eslint-disable-next-line
   },[data?.at, busy, works.length]);
 
@@ -1857,7 +1876,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
               </table>
             )}
           </section>
-          <p className="text-xs text-gray-500 mt-3">배수 = 그 영상 조회수 ÷ 채널 최근 50개 영상 조회수의 중간값. 올린 지 7일이 안 된 영상은 아직 오르는 중이라 "집계 중"으로 표시해요. 작품은 ① 썸네일 로고 ② 제목·설명·태그 ③ 영상 내용 순서로 자동으로 찾아요 (Gemini 키 필요). 추이는 서버가 하루 한 번 조회수를 기록해서 3일째부터 오르는 중·둔화·멈춤을 판단해요.</p>
+          <p className="text-xs text-gray-500 mt-3">배수 = 그 영상 조회수 ÷ 채널 최근 50개 영상 조회수의 중간값. 올린 지 7일이 안 된 영상은 아직 오르는 중이라 "집계 중"으로 표시해요. 작품은 ① 제목·태그·설명란(프로그램: ○○) ② 유튜브 프로그램 정보 ③ 썸네일 로고 ④ 영상 내용 순서로 자동으로 찾아요 (③④는 Gemini 키 필요). 추이는 서버가 하루 한 번 조회수를 기록해서 3일째부터 오르는 중·둔화·멈춤을 판단해요.</p>
         </>
       )}
     </main>

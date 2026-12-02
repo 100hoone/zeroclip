@@ -31,8 +31,25 @@ const clean = w => (w && w !== 'null' && !/^(모름|unknown|없음)$/i.test(Stri
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).end();
   const { key, items = [], works = [], mode = 'meta' } = req.body || {};
-  if (!key) return res.status(400).json({ error: 'Gemini API 키가 필요해요' });
+  if (!key && mode !== 'page') return res.status(400).json({ error: 'Gemini API 키가 필요해요' });
   const workList = works.slice(0, 400).join(', ');
+  // 0차: 유튜브가 영상에 붙여 둔 "프로그램" 정보(설명란 아래 작품 카드)를 영상 페이지에서 읽음. Gemini 키 필요 없음
+  if (mode === 'page') {
+    const list = items.filter(x => okId(x.id)).slice(0, 12);
+    const results = await Promise.all(list.map(async x => {
+      try {
+        const r = await fetch(`https://www.youtube.com/watch?v=${x.id}&hl=ko&gl=KR`, {
+          headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36', 'Accept-Language': 'ko-KR,ko;q=0.9' }
+        });
+        const html = await r.text();
+        const titles = [];
+        const re = /"videoAttributeViewModel":\{.*?"title":"((?:[^"\\]|\\.)*)"/g;
+        let m; while ((m = re.exec(html)) && titles.length < 3) titles.push(JSON.parse('"' + m[1] + '"'));
+        return { id: x.id, work: clean(titles[0]), why: titles[0] ? '유튜브 프로그램 정보' : '' };
+      } catch { return { id: x.id, work: null, why: '' }; }
+    }));
+    return res.status(200).json({ results });
+  }
   try {
     if (mode === 'video') {
       const x = items.find(i => okId(i.id));
