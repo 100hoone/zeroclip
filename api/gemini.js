@@ -8,6 +8,19 @@ const MODELS = [
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+// 429가 어떤 한도 때문인지 구분: minute(1분 한도) / day(하루 한도) / zero(이 키는 무료 한도 0) / unknown
+function quotaKind(err) {
+  const msg = err?.message || '';
+  const ids = (err?.details || []).flatMap(d => (d.violations || []).map(v => v.quotaId || '')).join(' ');
+  const retry = (err?.details || []).find(d => (d['@type'] || '').includes('RetryInfo'))?.retryDelay || '';
+  const retrySec = parseInt(retry) || 0;
+  if (/limit:\s*0\b/.test(msg)) return { kind: 'zero', retrySec };
+  if (/PerDay/i.test(ids)) return { kind: 'day', retrySec };
+  if (/PerMinute/i.test(ids)) return { kind: 'minute', retrySec };
+  return { kind: 'unknown', retrySec };
+}
+const KIND_TEXT = { minute: '1분 한도 초과', day: '하루 한도 초과', zero: '무료 한도 없음', unknown: '사용량 초과' };
+
 async function callGemini(model, key, payload) {
   const r = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
@@ -41,6 +54,8 @@ export default async function handler(req, res) {
 
   const failures = [];
   let quotaCount = 0, busyCount = 0;
+  const kinds = [];
+  let waited = false;
 
   for (const model of MODELS) {
     try {
@@ -60,7 +75,21 @@ export default async function handler(req, res) {
         return res.status(401).json({ error: `Gemini API 키가 올바르지 않아요. 설정에서 키를 다시 확인해주세요. (${data.error.message})` });
       }
       if (data.error?.code === 404 || data.error?.status === 'NOT_FOUND') { failures.push(`${model}: 모델 없음`); continue; }
-      if (data.error?.code === 429 || data.error?.status === 'RESOURCE_EXHAUSTED') { quotaCount++; failures.push(`${model}: 사용량 초과`); continue; }
+      // 1분 한도면 안내된 시간만큼(최대 20초, 한 번만) 기다렸다가 같은 모델로 다시
+      if ((data.error?.code === 429 || data.error?.status === 'RESOURCE_EXHAUSTED') && !waited) {
+        const q = quotaKind(data.error);
+        if (q.kind === 'minute' && q.retrySec > 0 && q.retrySec <= 20) {
+          waited = true;
+          await sleep(q.retrySec * 1000 + 500);
+          data = await callGemini(model, key, { contents: [{ parts }], generationConfig: lowRes });
+        }
+      }
+      if (data.error?.code === 429 || data.error?.status === 'RESOURCE_EXHAUSTED') {
+        const q = quotaKind(data.error);
+        quotaCount++; kinds.push(q.kind);
+        failures.push(`${model}: ${KIND_TEXT[q.kind]}${q.retrySec ? ` (${q.retrySec}초 후 가능)` : ''}`);
+        continue;
+      }
       if (data.error?.code === 503 || data.error?.status === 'UNAVAILABLE') { busyCount++; failures.push(`${model}: 과부하`); continue; }
       if (videoUrl && (data.error?.code === 400 || data.error?.status === 'INVALID_ARGUMENT')) { failures.push(`${model}: 영상 입력 거부 - ${data.error.message}`); continue; }
       if (data.error) return res.status(400).json({ error: `${data.error.message} (${model})` });
@@ -77,9 +106,11 @@ export default async function handler(req, res) {
 
   const detail = `\n(상세: ${failures.join(' / ')})`;
   if (quotaCount > 0 && busyCount === 0) {
-    return res.status(429).json({
-      error: `오늘 Gemini 무료 사용량을 다 썼어요. 매일 오후 5시(한국 시간)에 초기화돼요. 계속 쓰려면 Google AI Studio에서 결제 수단을 등록하면 한도가 올라가요.${detail}`
-    });
+    let msg;
+    if (kinds.includes('minute')) msg = `Gemini 1분 사용량을 잠깐 넘었어요. 1분쯤 뒤에 다시 눌러주세요. (하루 사용량이 끝난 건 아니에요)`;
+    else if (kinds.every(k => k === 'zero')) msg = `이 Gemini 키는 무료 사용량이 0으로 잡혀 있어요. Google AI Studio(aistudio.google.com/apikey)에서 "새 프로젝트에 키 만들기"로 키를 새로 받아 설정에 넣어주세요.`;
+    else msg = `오늘 Gemini 무료 사용량을 다 썼어요. 매일 오후 5시(한국 시간)에 초기화돼요. 계속 쓰려면 Google AI Studio에서 결제 수단을 등록하면 한도가 올라가요.`;
+    return res.status(429).json({ error: msg + detail });
   }
   return res.status(503).json({ error: `Gemini 서버가 지금 바빠요. 1~2분 후 다시 시도해주세요.${detail}` });
 }
