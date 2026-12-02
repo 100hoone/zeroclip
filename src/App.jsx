@@ -1828,7 +1828,7 @@ const SeatCheckTab = ({ apiKey, query, setQuery, onOpenSettings }) => {
       {state==="done"&&(
         <>
           <div className="grid gap-3 mt-5" style={{gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))"}}>
-            {[["최근 30일 올라온 쇼츠",rows.length,"개"],["이 작품을 올린 채널",chCount,"곳"],["최근 7일 안에 올라옴",fresh,"개"]].map(([l,v,u])=>(
+            {[["최근 30일 올라온 쇼츠",rows.length,"개"],["이 작품을 올린 채널",chCount,"곳"],["30일 조회수 합계",fmtViews(rows.reduce((a,r)=>a+r.views,0)),"회"],["최근 7일 안에 올라옴",fresh,"개"]].map(([l,v,u])=>(
               <div key={l} className="bg-white border border-gray-200 rounded-xl p-4">
                 <p className="text-xs font-bold text-gray-500">{l}</p>
                 <p className="text-3xl font-extrabold text-gray-900 mt-1 tabular-nums">{v}<span className="text-sm font-bold text-gray-500"> {u}</span></p>
@@ -1846,17 +1846,17 @@ const SeatCheckTab = ({ apiKey, query, setQuery, onOpenSettings }) => {
             </div>
             {rows.length===0 ? <p className="text-sm text-gray-500 py-6 text-center">이 작품명이 들어간 쇼츠를 찾지 못했어요.</p> : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm min-w-[620px]">
+                <table className="w-full text-sm min-w-[680px]">
                   <thead><tr className="text-left text-xs text-gray-500 border-b border-gray-200">
-                    <th className="py-2 font-bold" colSpan={2}>영상</th><th className="py-2 font-bold text-right">올린 지</th><th className="py-2 font-bold text-right">조회수</th><th className="py-2 font-bold text-right pr-1">하루 평균</th>
+                    <th className="py-2 font-bold" colSpan={2}>영상</th><th className="py-2 pl-6 font-bold text-right w-28">조회수</th><th className="py-2 pl-6 font-bold text-right w-24">올린 지</th><th className="py-2 pl-6 pr-1 font-bold text-right w-28">하루 평균</th>
                   </tr></thead>
                   <tbody>{rows.map(r=>(
                     <tr key={r.id} className="border-b border-gray-100 last:border-0">
                       <td className="py-2 w-24"><a href={`https://www.youtube.com/shorts/${r.id}`} target="_blank" rel="noopener noreferrer"><img src={r.thumb} alt="" className="w-20 h-12 object-cover rounded-md bg-gray-200"/></a></td>
                       <td className="py-2 pr-3 min-w-0"><a href={`https://www.youtube.com/shorts/${r.id}`} target="_blank" rel="noopener noreferrer" className="font-bold text-gray-900 hover:underline line-clamp-1">{r.title}</a><span className="text-xs text-gray-500">{r.channel}</span></td>
-                      <td className="py-2 text-right whitespace-nowrap tabular-nums">{r.days}일</td>
-                      <td className="py-2 text-right whitespace-nowrap tabular-nums">{fmtViews(r.views)}</td>
-                      <td className="py-2 text-right whitespace-nowrap tabular-nums font-extrabold pr-1">{fmtViews(r.perDay)}</td>
+                      <td className="py-2 pl-6 text-right whitespace-nowrap tabular-nums text-base font-extrabold text-gray-900">{fmtViews(r.views)}</td>
+                      <td className="py-2 pl-6 text-right whitespace-nowrap tabular-nums text-gray-600">{r.days}일 전</td>
+                      <td className="py-2 pl-6 pr-1 text-right whitespace-nowrap tabular-nums text-gray-500">{fmtViews(r.perDay)}</td>
                     </tr>
                   ))}</tbody>
                 </table>
