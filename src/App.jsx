@@ -1617,7 +1617,7 @@ const norm = t => (t||"").replace(/[\s:·.,!?'"#\-~()[\]]/g,"").toLowerCase();
 
 const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSeatCheck, onOpenSettings, onGoChannels }) => {
   // 작품 인식 결과: { 영상ID: { w:작품명|null, s:1(썸네일·메타 확인) | 3(영상 내용까지 확인) } }
-  const [ident, setIdent] = useState(()=>{ try { return JSON.parse(localStorage.getItem("gb_ident4")||"{}"); } catch { return {}; } });
+  const [ident, setIdent] = useState(()=>{ try { return JSON.parse(localStorage.getItem("gb_ident5")||"{}"); } catch { return {}; } });
   const identRef = useRef(ident);
   const [idBusy, setIdBusy] = useState(false);
   const [idMsg, setIdMsg] = useState("");
@@ -1630,10 +1630,10 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
   const [minMult, setMinMult] = useState(3);
   const [works, setWorks] = useState(()=>{ try { return JSON.parse(localStorage.getItem("gukbap_list")||"[]"); } catch { return []; } });
 
+  // 국밥리스트는 열 때마다 최신으로 (브라우저에 남은 예전 목록 때문에 새로 넣은 작품을 못 찾는 일 방지)
   useEffect(()=>{
-    if (works.length) return;
-    fetch(`https://raw.githubusercontent.com/100hoone/zeroclip/main/gukbap.json?t=${Date.now()}`).then(r=>r.json()).then(d=>{ if(Array.isArray(d)) setWorks(d); }).catch(()=>{});
-  },[works.length]);
+    fetch(`https://raw.githubusercontent.com/100hoone/zeroclip/main/gukbap.json?t=${Date.now()}`).then(r=>r.json()).then(d=>{ if(Array.isArray(d)&&d.length){ setWorks(d); try{ localStorage.setItem("gukbap_list",JSON.stringify(d)); }catch{} } }).catch(()=>{});
+  },[]);
 
   // 드라마/영화 채널: 등록할 때 고른 카테고리, 없으면 그 채널 카드들 중 가장 많은 카테고리
   const dramaChannels = useMemo(()=>refChannels.filter(ch=>{
@@ -1684,6 +1684,14 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
     return m ? m[1].trim() : null;
   };
   const matchList = name => { const k = norm(searchName(name)); return k.length>=2 ? workIndex.find(x=>x.key===k||(x.key.length>=3&&(k.includes(x.key)||x.key.includes(k))))?.w : null; };
+  // 해시태그·괄호 속 작품명 후보 (#재혼황후, 『재혼황후』). 플랫폼·장르 같은 흔한 태그는 제외
+  const GENERIC = /^(드라마|영화|쇼츠|shorts|short|드라마추천|영화추천|드라마리뷰|영화리뷰|넷플릭스|netflix|디즈니플러스|디즈니|disney|쿠팡플레이|티빙|tving|웨이브|wavve|왓챠|kdrama|kmovie|드라마요약|영화요약|결말|리뷰|추천|명장면|레전드|몰아보기|ott|tvn|jtbc|sbs|kbs|mbc|ena|mbn|로맨스|스릴러|코미디|액션|범죄|공포|사극|판타지|복수|막장|웹툰원작)$/i;
+  const candOf = h => {
+    const txt = `${h.title||""} ${h.desc||""}`;
+    const tags = [...txt.matchAll(/#([^\s#,.!?]{2,30})/g)].map(m=>m[1].replace(/_/g," ")).filter(t=>!GENERIC.test(t)&&!/^\d+$/.test(t));
+    const br = [...(h.title||"").matchAll(/[《「『\[<]([^》」』\]>]{2,30})[》」』\]>]/g)].map(m=>m[1].trim());
+    return [...new Set([...br, ...tags])].slice(0,6);
+  };
   const findWork = v => {
     // 제목에 작품명이 있을 때만 바로 연결 (태그는 노출용으로 다른 인기작 이름을 넣는 경우가 많아 믿지 않음)
     const t = norm(v.title); const w = workIndex.find(x=>t.includes(x.key))?.w;
@@ -1698,11 +1706,11 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
     if (!ask.length) return {};
     try { const r = await fetch("/api/identify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"verify",names:ask})}); const d = await r.json(); return d.verified||{}; } catch { return {}; }
   };
-  const settle = (name, ver, trusted) => {
+  const settle = (name, ver, needExact) => {
     if (!name) return null;
     if (matchList(name)) return { w:name };
     const v = ver[name];
-    if (v) return { w:v.title, poster:v.poster, kind:v.kind, year:v.year };
+    if (v && (!needExact || v.exact)) return { w:v.title, poster:v.poster, kind:v.kind, year:v.year };
     return null; // TMDB에 없는 작품이면 미확인으로 둠
   };
 
@@ -1720,7 +1728,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
   const trends = useTrends(list.map(h=>h.id));
   const unknownAll = (data?.hits||[]).filter(h=>h.mult>=2).map(h=>({...h, work:findWork(h)})).filter(h=>!h.work);
   const unknown = list.filter(h=>!h.work && ((ident[h.id]?.s||0)<3 || !ident[h.id]?.p));
-  const saveIdent = next => { identRef.current = next; setIdent(next); try { localStorage.setItem("gb_ident4", JSON.stringify(next)); } catch {} };
+  const saveIdent = next => { identRef.current = next; setIdent(next); try { localStorage.setItem("gb_ident5", JSON.stringify(next)); } catch {} };
   const callId = async (mode, items) => {
     const r = await fetch("/api/identify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ key:geminiKey, mode, items:items.map(h=>({id:h.id,title:h.title,desc:h.desc||"",tags:h.tags||""})), works:works.map(w=>searchName(w.title)) })});
     const d = await r.json(); if (!r.ok) throw new Error(d.error||"실패"); return d.results||[];
@@ -1732,18 +1740,22 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
     let found = 0;
     try {
       // 0차: 설명란("프로그램: ○○", 《○○》)과 유튜브 "프로그램" 정보 (키 필요 없음)
-      const s0 = targets.filter(h=>!identRef.current[h.id]?.p).slice(0,48);
+      const s0 = targets.filter(h=>!identRef.current[h.id]?.p).slice(0,96);
       for (let i=0;i<s0.length;i+=12) {
         setIdMsg(`작품 찾는 중 · 설명란·유튜브 프로그램 정보 확인 ${Math.min(i+12,s0.length)}/${s0.length}`);
         const chunk = s0.slice(i,i+12);
         const res = await callId("page", chunk);
         const pg = Object.fromEntries(res.map(o=>[o.id,o.work]));
-        const ver = await verifyNames(chunk.flatMap(h=>[pg[h.id], descWork(h.desc)]));
+        const ver = await verifyNames(chunk.flatMap(h=>[pg[h.id], descWork(h.desc), ...candOf(h)]));
         const next = { ...identRef.current };
         chunk.forEach(h=>{
-          const got = settle(pg[h.id], ver, false) || settle(descWork(h.desc), ver, false);
+          let got = null, src = "";
+          const tagHit = candOf(h).map(c=>settle(c, ver, true)).find(Boolean);
+          if (tagHit) { got = tagHit; src = "해시태그·제목"; }
+          else if ((got = settle(pg[h.id], ver, false))) src = "유튜브 정보";
+          else if ((got = settle(descWork(h.desc), ver, false))) src = "설명란";
           const prev = next[h.id]||{};
-          next[h.id] = got ? { ...got, s:3, p:true, src:pg[h.id]?"유튜브 정보":"설명란" } : { ...prev, w:prev.w||null, s:prev.s||0, p:true };
+          next[h.id] = got ? { ...got, s:3, p:true, src } : { ...prev, w:prev.w||null, s:prev.s||0, p:true };
           if (got) found++;
         });
         saveIdent(next);

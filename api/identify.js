@@ -37,7 +37,7 @@ export default async function handler(req, res) {
   if (mode === 'verify') {
     const token = process.env.TMDB_TOKEN || '';
     const bearer = token.length > 40;
-    const names = [...new Set((req.body.names || []).map(n => String(n || '').trim()).filter(Boolean))].slice(0, 30);
+    const names = [...new Set((req.body.names || []).map(n => String(n || '').trim()).filter(Boolean))].slice(0, 60);
     const n = t => String(t || '').replace(/[\s:·.,!?'"#\-~()[\]]/g, '').toLowerCase();
     const out = {};
     await Promise.all(names.map(async name => {
@@ -52,6 +52,7 @@ export default async function handler(req, res) {
         const exact = cands.find(x => [x.name, x.title, x.original_name, x.original_title].some(t => t && n(t) === key));
         const best = exact || cands.find(x => x.original_language === 'ko' && [x.name, x.title].some(t => t && (n(t).includes(key) || key.includes(n(t))) && n(t).length >= 2));
         out[name] = best ? {
+          exact: !!exact,
           title: best.name || best.title, kind: best.media_type === 'tv' ? '드라마' : '영화',
           year: (best.first_air_date || best.release_date || '').slice(0, 4),
           poster: best.poster_path ? 'https://www.themoviedb.org/t/p/w342' + best.poster_path : ''
