@@ -1617,7 +1617,7 @@ const norm = t => (t||"").replace(/[\s:·.,!?'"#\-~()[\]]/g,"").toLowerCase();
 
 const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSeatCheck, onOpenSettings, onGoChannels }) => {
   // 작품 인식 결과: { 영상ID: { w:작품명|null, s:1(썸네일·메타 확인) | 3(영상 내용까지 확인) } }
-  const [ident, setIdent] = useState(()=>{ try { return JSON.parse(localStorage.getItem("gb_ident5")||"{}"); } catch { return {}; } });
+  const [ident, setIdent] = useState(()=>{ try { return JSON.parse(localStorage.getItem("gb_ident6")||"{}"); } catch { return {}; } });
   const identRef = useRef(ident);
   const [idBusy, setIdBusy] = useState(false);
   const [idMsg, setIdMsg] = useState("");
@@ -1687,12 +1687,14 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
   // 해시태그·괄호 속 작품명 후보 (#재혼황후, 『재혼황후』). 플랫폼·장르 같은 흔한 태그는 제외
   const GENERIC = /^(드라마|영화|쇼츠|shorts|short|드라마추천|영화추천|드라마리뷰|영화리뷰|넷플릭스|netflix|디즈니플러스|디즈니|disney|쿠팡플레이|티빙|tving|웨이브|wavve|왓챠|kdrama|kmovie|드라마요약|영화요약|결말|리뷰|추천|명장면|레전드|몰아보기|ott|tvn|jtbc|sbs|kbs|mbc|ena|mbn|로맨스|스릴러|코미디|액션|범죄|공포|사극|판타지|복수|막장|웹툰원작)$/i;
   const candOf = h => {
-    const txt = `${h.title||""} ${h.desc||""}`;
+    const txt = h.title||""; // 설명란 해시태그는 다른 인기작 이름을 도배하는 경우가 많아 제외
     const tags = [...txt.matchAll(/#([^\s#,.!?]{2,30})/g)].map(m=>m[1].replace(/_/g," ")).filter(t=>!GENERIC.test(t)&&!/^\d+$/.test(t));
     const br = [...(h.title||"").matchAll(/[《「『\[<]([^》」』\]>]{2,30})[》」』\]>]/g)].map(m=>m[1].trim());
     return [...new Set([...br, ...tags])].slice(0,6);
   };
   const findWork = v => {
+    const fix = ident[v.id];
+    if (fix?.locked) { if (!fix.w) return null; const hit = matchList(fix.w); return hit ? { ...hit, ai:true, how:"직접 수정" } : { title:fix.w, thumbnail:fix.poster||"", kind:fix.kind||"", year:fix.year||"", ai:true, how:"직접 수정", external:true }; }
     // 제목에 작품명이 있을 때만 바로 연결 (태그는 노출용으로 다른 인기작 이름을 넣는 경우가 많아 믿지 않음)
     const t = norm(v.title); const w = workIndex.find(x=>t.includes(x.key))?.w;
     if (w) return w;
@@ -1728,7 +1730,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
   const trends = useTrends(list.map(h=>h.id));
   const unknownAll = (data?.hits||[]).filter(h=>h.mult>=2).map(h=>({...h, work:findWork(h)})).filter(h=>!h.work);
   const unknown = list.filter(h=>!h.work && ((ident[h.id]?.s||0)<3 || !ident[h.id]?.p));
-  const saveIdent = next => { identRef.current = next; setIdent(next); try { localStorage.setItem("gb_ident5", JSON.stringify(next)); } catch {} };
+  const saveIdent = next => { identRef.current = next; setIdent(next); try { localStorage.setItem("gb_ident6", JSON.stringify(next)); } catch {} };
   const callId = async (mode, items) => {
     const r = await fetch("/api/identify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ key:geminiKey, mode, items:items.map(h=>({id:h.id,title:h.title,desc:h.desc||"",tags:h.tags||""})), works:works.map(w=>searchName(w.title)) })});
     const d = await r.json(); if (!r.ok) throw new Error(d.error||"실패"); return d.results||[];
@@ -1798,6 +1800,15 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
   // eslint-disable-next-line
   },[data?.at, busy, works.length]);
 
+  // 작품 직접 고치기: 이름을 넣으면 그 작품으로 고정, 비우면 미확인으로 고정. 이후 자동 인식이 덮어쓰지 않음
+  const fixWork = async (hits, cur) => {
+    const name = window.prompt(`이 영상들의 작품명을 입력하세요.\n비워두고 확인을 누르면 "작품 미확인"으로 둬요.`, cur||"");
+    if (name===null) return;
+    const n = name.trim();
+    let entry = { w:null, locked:true, s:9, p:true };
+    if (n) { const ver = await verifyNames([n]); const v = ver[n]; const hit = matchList(n); entry = { w: hit ? hit.title : (v?.title||n), poster:v?.poster||"", kind:v?.kind||"", year:v?.year||"", locked:true, s:9, p:true }; }
+    const next = { ...identRef.current }; hits.forEach(h=>{ next[h.id] = entry; }); saveIdent(next);
+  };
   // 채널 바로가기: 등록할 때 넣은 채널 주소 → 채널 ID 순서
   const chUrl = h => { const r = refChannels.find(c=>c.name===h.channel); return r?.url || (h.chId?`https://www.youtube.com/channel/${h.chId}/shorts`:`https://www.youtube.com/results?search_query=${encodeURIComponent(h.channel)}`); };
   const ChLink = ({h, cls}) => <a href={chUrl(h)} target="_blank" rel="noopener noreferrer" className={`hover:underline hover:text-orange-700 ${cls||""}`} title={`${h.channel} 채널로 가기`}>{h.channel}</a>;
@@ -1873,14 +1884,14 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
                           : <a href={`https://www.youtube.com/shorts/${g.top.id}`} target="_blank" rel="noopener noreferrer" className="w-10 flex-shrink-0 rounded bg-gray-700 overflow-hidden" style={{aspectRatio:"2/3"}}>{g.top.thumb&&<img src={g.top.thumb} alt="" className="w-full h-full object-cover" onError={e=>{e.currentTarget.style.display="none";}}/>}</a>}
                         <div className="min-w-0">
                           {g.work ? <>
-                            <p className="font-bold text-gray-900">{g.work.title}</p>
+                            <p className="font-bold text-gray-900">{g.work.title} <button onClick={()=>fixWork(g.hits, g.work.title)} className="ml-1 text-xs font-bold text-gray-400 hover:text-gray-900 underline">수정</button></p>
                             <p className="text-xs text-gray-500 leading-snug">{g.work.external?[g.work.year,g.work.kind].filter(Boolean).join(" ")||"작품 정보 없음":[g.work.producer&&`제작 ${g.work.producer}`, g.work.distributor&&`배급 ${g.work.distributor}`].filter(Boolean).join(" · ")}</p>
                             <span className="inline-flex gap-1 mt-1">
                               {!g.work.external&&<span className={`text-xs font-bold px-1.5 py-0.5 rounded ${SAFETY_STYLE[g.work.safety]||SAFETY_STYLE["안전"]}`}>{SAFETY_LABEL[g.work.safety]||g.work.safety}</span>}
                               {g.work.ai&&<span className="text-xs font-bold px-1.5 py-0.5 rounded bg-violet-50 text-violet-700" title="작품을 찾은 근거">{g.work.how||"자동 인식"}</span>}
                             </span>
                           </> : <>
-                            <p className="font-bold text-gray-900">작품 미확인</p>
+                            <p className="font-bold text-gray-900">작품 미확인 <button onClick={()=>fixWork(g.hits, "")} className="ml-1 text-xs font-bold text-gray-400 hover:text-gray-900 underline">직접 입력</button></p>
                             <a href={`https://www.youtube.com/shorts/${g.top.id}`} target="_blank" rel="noopener noreferrer" className="text-xs text-gray-500 hover:underline line-clamp-2">{g.top.title}</a>
                           </>}
                         </div>
@@ -1905,7 +1916,7 @@ const RadarTab = ({ apiKey, geminiKey, refChannels, saveRefChannels, cards, onSe
                   <tr key={h.id} className="border-b border-gray-100 last:border-0">
                     <td className="py-2.5 pl-4 w-24"><a href={`https://www.youtube.com/shorts/${h.id}`} target="_blank" rel="noopener noreferrer"><img src={h.thumb} alt="" className="w-20 h-12 object-cover rounded-md bg-gray-200"/></a></td>
                     <td className="py-2.5 pr-3"><a href={`https://www.youtube.com/shorts/${h.id}`} target="_blank" rel="noopener noreferrer" className="font-bold text-gray-900 hover:underline line-clamp-1">{h.title}</a><ChLink h={h} cls="text-xs text-gray-500"/></td>
-                    <td className="py-2.5 pr-3 whitespace-nowrap">{h.work?<>{h.work.title}{h.work.ai&&<span className="ml-1 text-xs font-bold text-violet-700">AI</span>}</>:<span className="text-gray-400">미확인</span>}</td>
+                    <td className="py-2.5 pr-3 whitespace-nowrap">{h.work?<>{h.work.title}{h.work.ai&&<span className="ml-1 text-xs font-bold text-violet-700">{h.work.how==="직접 수정"?"수정":"AI"}</span>}</>:<span className="text-gray-400">미확인</span>} <button onClick={()=>fixWork([h], h.work?.title||"")} className="ml-1 text-xs font-bold text-gray-400 hover:text-gray-900 underline">{h.work?"수정":"입력"}</button></td>
                     <td className={`py-2.5 pr-3 text-right font-extrabold tabular-nums ${multCls(h.mult)}`}>×{h.mult}</td>
                     <td className="py-2.5 pr-3 text-right tabular-nums whitespace-nowrap">{fmtViews(h.views)}</td>
                     <td className="py-2.5 pr-3 text-right tabular-nums whitespace-nowrap">{h.days===0?"오늘":`${h.days}일 전`}<Fresh d={h.days}/></td>
